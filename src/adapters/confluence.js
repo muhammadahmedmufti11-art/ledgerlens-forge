@@ -33,23 +33,32 @@ async function pageIdsByLabel(name) {
     const hit = (data.results || []).find((l) => l.name === name);
     if (hit) {
       const pages = await get(route`/wiki/api/v2/labels/${hit.id}/pages?limit=25`);
-      return (pages.results || []).map((p) => p.id);
+      return (pages.results || []).filter((p) => !p.status || p.status === 'current').map((p) => p.id);
     }
     const next = data._links?.next;
     cursor = next ? new URL(next, 'https://x').searchParams.get('cursor') : null;
     if (!cursor) break;
   }
-  return [];
+  return null;
+}
+
+/**
+ * Ids of the pages that carry the policy label. The label's own page list is read first, because
+ * Confluence search can lag behind for hours both when a label is added and when it is removed.
+ * Search is used only when the label has never existed here or the label API can't be read.
+ */
+export async function policyPageIds() {
+  const labelled = await pageIdsByLabel(policyLabel()).catch(() => null);
+  if (labelled) return { ids: labelled.map(String), base: '' };
+  const cql = `type = page AND label = "${policyLabel()}"`;
+  const data = await get(route`/wiki/rest/api/search?cql=${cql}&limit=25`);
+  return { ids: (data.results || []).map((r) => r.content?.id).filter(Boolean).map(String), base: data._links?.base || '' };
 }
 
 async function fetchPolicyPages() {
-  const cql = `type = page AND label = "${policyLabel()}"`;
-  const data = await get(route`/wiki/rest/api/search?cql=${cql}&limit=25`);
-  let base = data._links?.base || '';
-  // Search can lag behind for hours on a new page, so the label's own page list is always added.
-  const found = (data.results || []).map((r) => r.content?.id).filter(Boolean);
-  const labelled = await pageIdsByLabel(policyLabel()).catch(() => []);
-  const ids = [...new Set([...found, ...labelled].map(String))];
+  const found = await policyPageIds();
+  let base = found.base;
+  const ids = [...new Set(found.ids)];
   const pages = await Promise.all(
     ids.map(async (id) => {
       const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${id}?body-format=storage`, {

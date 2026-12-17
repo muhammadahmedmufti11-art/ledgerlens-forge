@@ -4,7 +4,7 @@
 import api, { route } from '@forge/api';
 import { DEFAULT_POLICY_PAGES } from '../data/default-policy.js';
 import { DEMO_REQUESTS } from '../../demo/requests.js';
-import { policyLabel } from './confluence.js';
+import { policyLabel, policyPageIds } from './confluence.js';
 
 const PER_CALL = 3; // keeps each call well inside the function time limit
 
@@ -50,8 +50,8 @@ export async function ensurePolicyPages(projectKey) {
   const label = policyLabel();
   // Without Confluence the app still works, on its built-in sample policy.
   if (!(await confluenceReachable())) return { created: 0, existing: 0, confluence: false };
-  const found = await ok(await conf(route`/wiki/rest/api/search?cql=${`type = page AND label = "${label}"`}&limit=5`), 'Searching for policy pages').catch(() => null);
-  if (found?.results?.length) return { created: 0, existing: found.results.length };
+  const found = await policyPageIds().catch(() => null);
+  if (found?.ids?.length) return { created: 0, existing: found.ids.length };
   const space = await findOrMakeSpace(projectKey);
   let created = 0;
   const pages = [];

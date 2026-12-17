@@ -19,8 +19,10 @@ const requestConfluence = async (path) => {
     assert.match(decodeURIComponent(path), /label = "finance-policy"/);
     return respond({ _links: { base: 'https://acme.atlassian.net/wiki' }, results: confluenceMode === 'empty' || confluenceMode === 'unindexed' ? [] : DEFAULT_POLICY_PAGES.map((p, i) => ({ content: { id: String(100 + i) } })) });
   }
+  if (path.startsWith('/wiki/api/v2/labels/88/pages')) return respond({ results: [] });
   if (path.startsWith('/wiki/api/v2/labels/77/pages')) return respond({ results: DEFAULT_POLICY_PAGES.map((p, i) => ({ id: String(100 + i) })) });
   if (path.startsWith('/wiki/api/v2/labels')) {
+    if (confluenceMode === 'stale') return respond({ results: [{ id: '88', name: 'finance-policy', prefix: 'global' }] });
     if (confluenceMode !== 'unindexed') return respond({ results: [] });
     return path.includes('cursor=')
       ? respond({ results: [{ id: '77', name: 'finance-policy', prefix: 'global' }] })
@@ -58,6 +60,12 @@ test('finds labelled pages through the label API when search has not indexed the
   assert.equal(p.source, 'confluence');
   assert.equal(p.index.matrix.length, 9);
   assert.match(p.retriever.search('hotel per night London')[0].url, /^https:\/\/acme\.atlassian\.net\/wiki\/spaces\/FIN\/pages\/100/);
+});
+
+test('ignores a page that search still lists after its label was removed', async () => {
+  confluenceMode = 'stale';
+  const p = await loadPolicy({ fresh: true });
+  assert.equal(p.source, 'sample');
 });
 
 test('falls back to the sample policy with a note when nothing is labelled', async () => {

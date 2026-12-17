@@ -20,6 +20,10 @@ on:
         description: Project key to create (empty for none)
         required: false
         default: ''
+      recreate:
+        description: Delete and remake that test project first (true or false)
+        required: false
+        default: 'false'
 permissions:
   contents: read
 jobs:
@@ -32,6 +36,7 @@ jobs:
       FRESH_ACTION: ${{ inputs.action }}
       FRESH_PAGES: ${{ inputs.pages }}
       FRESH_PROJECT: ${{ inputs.project }}
+      FRESH_RECREATE: ${{ inputs.recreate }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

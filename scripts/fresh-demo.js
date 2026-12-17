@@ -19,6 +19,18 @@ for (const id of pages) {
 }
 
 const key = (process.env.FRESH_PROJECT || '').trim().toUpperCase();
+if (key && process.env.FRESH_RECREATE === 'true') {
+  // Only a test project this script made (named "Spend Requests") is ever deleted.
+  const old = await call(`/rest/api/3/project/${key}`).catch(() => null);
+  if (old && old.name === (process.env.FRESH_PROJECT_NAME || 'Spend Requests')) {
+    await call(`/rest/api/3/project/${key}?enableUndo=false`, { method: 'DELETE' });
+    console.log(`Deleted test project ${key}.`);
+    await new Promise((r) => setTimeout(r, 15000));
+  } else if (old) {
+    console.log(`Not deleting ${key}: it isn't a test project made by this script.`);
+    process.exit(1);
+  }
+}
 if (key) {
   const have = await call(`/rest/api/3/project/${key}`).catch(() => null);
   if (have) console.log(`Project ${key} already exists.`);

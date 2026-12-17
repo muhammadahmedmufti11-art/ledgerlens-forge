@@ -151,6 +151,13 @@ modules:
         - avi:jira:created:issue
       filter:
         ignoreSelf: true
+    # Policy watch: editing a finance-policy page re-checks the open requests it affects.
+    - key: ledgerlens-policy-watch
+      function: policy-watch
+      events:
+        - avi:confluence:updated:page
+      filter:
+        ignoreSelf: true
 
   jira:projectPage:
     - key: ledgerlens-spend-control
@@ -183,6 +190,9 @@ modules:
       handler: index.autopilotHandler
     - key: spend-resolver
       handler: index.spendResolver
+    - key: policy-watch
+      handler: index.policyWatchHandler
+      timeoutSeconds: 300
 
 resources:
   - key: panel

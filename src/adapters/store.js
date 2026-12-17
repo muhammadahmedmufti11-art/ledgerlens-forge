@@ -49,3 +49,12 @@ export async function setSettings(settings) {
 export async function release(issueKey) {
   await kvs.delete(`claim:${issueKey}`);
 }
+
+/** The last policy edit that re-checked this project's open requests (for the Spend Control banner). */
+export async function putPolicyChange(projectKey, change) {
+  await kvs.set(`policy-change:${projectKey}`, change);
+}
+
+export async function getPolicyChange(projectKey) {
+  return (await kvs.get(`policy-change:${projectKey}`)) || null;
+}

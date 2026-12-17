@@ -1,7 +1,7 @@
 // Forge entry points: Rovo agent actions and the issue panel resolver.
 import Resolver from '@forge/resolver';
 import * as jira from './adapters/jira.js';
-import { loadPolicy, resetPolicyCache } from './adapters/confluence.js';
+import { loadPolicy, resetPolicyCache, policyPageInfo } from './adapters/confluence.js';
 import { ensurePolicyPages, raiseDemoRequests } from './adapters/demo.js';
 import { llmExtract } from './adapters/llm.js';
 import { createService } from './core/service.js';
@@ -9,12 +9,14 @@ import { summarize, approverFor } from './core/rules.js';
 import * as store from './adapters/store.js';
 import { createAutopilot, autopilotProjects, claimKeyFor } from './core/autopilot.js';
 import { buildStats } from './core/stats.js';
+import { createRecheck } from './core/recheck.js';
 
 const loadKnown = (projectKey) => store.listRecords(projectKey);
 const service = createService({ jira, loadPolicy, llmExtract, loadKnown });
 // Autopilot runs from an event with no user, so it reads Jira as the app.
 const appService = createService({ jira: jira.asApp, loadPolicy, llmExtract, loadKnown });
 const autopilot = createAutopilot({ service: appService, jira: jira.asApp, store, envProjects: process.env.AUTOPILOT_PROJECTS });
+const recheck = createRecheck({ service: appService, jira: jira.asApp, store });
 
 // Rovo passes the inputs it extracted plus a `context` object. Prefer the issue the user
 // is looking at; fall back to the key the model extracted from the conversation.
@@ -154,6 +156,32 @@ export async function autopilotHandler(event) {
   }
 }
 
+// ---------- Policy watch (trigger on avi:confluence:updated:page) ----------
+// Someone edits a finance-policy page: every open request Autopilot reviewed is checked
+// against the new version, and the ones whose verdict changes get a comment saying why.
+
+export async function policyWatchHandler(event) {
+  const pageId = event?.content?.id;
+  if (!pageId) return;
+  try {
+    const info = await policyPageInfo(pageId);
+    if (!info.isPolicy) return;
+    resetPolicyCache();
+    const settings = await store.getSettings().catch(() => null);
+    const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
+    const change = { page: info.page, version: info.version, url: info.url };
+    const started = Date.now();
+    for (const projectKey of projects) {
+      const budgetMs = Math.max(10000, 240000 - (Date.now() - started));
+      const out = await recheck.run(projectKey, change, { budgetMs });
+      await store.putPolicyChange(projectKey, recheck.summarizeChange(change, [out]));
+      console.log(`Policy ${info.page} v${info.version}: ${projectKey} re-checked ${out.checked.length}, ${out.flips.length} changed, ${out.remaining.length} left`);
+    }
+  } catch (e) {
+    console.error(`Policy watch failed on page ${pageId}:`, e);
+  }
+}
+
 // ---------- Spend Control project page ----------
 
 const spend = new Resolver();
@@ -163,11 +191,12 @@ spend.define('overview', async ({ context }) => {
     const projectKey = context?.extension?.project?.key;
     const records = await store.listRecords(projectKey).catch(() => []);
     const known = Object.fromEntries(records.map((r) => [r.issueKey, r]));
-    const [audit, settings, canAdmin, roles] = await Promise.all([
+    const [audit, settings, canAdmin, roles, policyChange] = await Promise.all([
       service.audit(projectKey, 100, { known }),
       store.getSettings().catch(() => null),
       jira.canAdminProject(projectKey, context?.accountId).catch((e) => { if (e?.name === 'NeedsAuthenticationError') throw e; return false; }),
       service.approverRoles().catch(() => []),
+      store.getPolicyChange(projectKey).catch(() => null),
     ]);
     const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
     const reviewed = new Set(records.map((r) => r.issueKey));
@@ -182,9 +211,10 @@ spend.define('overview', async ({ context }) => {
       stats: buildStats(audit.results, records),
       roles,
       approvers: settings?.approvers || {},
+      policyChange,
       auditTrail: records
         .filter((r) => r.checkedAt)
-        .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))
+        .sort((a, b) => Date.parse(b.changedBy?.at || b.checkedAt) - Date.parse(a.changedBy?.at || a.checkedAt))
         .slice(0, 100),
     };
   } catch (e) {

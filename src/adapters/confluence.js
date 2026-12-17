@@ -87,3 +87,15 @@ export async function loadPolicy({ fresh = false } = {}) {
   if (source === 'confluence') cache = { at: Date.now(), value };
   return value;
 }
+
+/**
+ * A Confluence page's title, version, link and whether it carries the policy label.
+ * Used when a page is edited, to decide whether the finance policy changed.
+ */
+export async function policyPageInfo(pageId) {
+  const page = await get(route`/wiki/api/v2/pages/${pageId}`);
+  const labels = await get(route`/wiki/api/v2/pages/${pageId}/labels?limit=50`).catch(() => ({ results: [] }));
+  const isPolicy = (labels.results || []).some((l) => l.name === policyLabel());
+  const base = page._links?.base || '';
+  return { id: page.id, page: page.title, version: page.version?.number ?? null, url: base + (page._links?.webui || ''), isPolicy };
+}

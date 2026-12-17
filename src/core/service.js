@@ -61,11 +61,12 @@ export function createService(deps) {
     return out;
   }
 
-  async function check(issueKey, { fresh = false } = {}) {
+  async function check(issueKey, { fresh = false, known = null } = {}) {
     if (!issueKey) throw new Error('No issue given. Open a request issue, or name one like FIN-12.');
     const policy = await loadPolicy({ fresh });
     const issue = await jira.getIssue(issueKey);
-    let req = extractRequest(issue, policy.index.matrix);
+    // A re-check reuses the facts read at the first review, so only the policy can change the verdict.
+    let req = withKnownFacts(extractRequest(issue, policy.index.matrix), known);
     req = await enrich(req, issue, policy.index);
     const projectKey = issue.fields?.project?.key || issueKey.split('-')[0];
     let others = [];

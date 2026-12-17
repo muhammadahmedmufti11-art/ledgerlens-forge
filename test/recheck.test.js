@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createService } from '../src/core/service.js';
+import { createAutopilot } from '../src/core/autopilot.js';
+import { createRecheck } from '../src/core/recheck.js';
+import { buildPolicyIndex } from '../src/core/policy.js';
+import { createRetriever } from '../src/core/retrieve.js';
+import { DEFAULT_POLICY_PAGES } from '../src/data/default-policy.js';
+import { DEMO_REQUESTS } from '../demo/requests.js';
+import { createMockJira } from './mock-jira.js';
+
+function policyFrom(pages) {
+  const index = buildPolicyIndex(pages);
+  return { index, retriever: createRetriever(index.chunks), source: 'sample', note: null };
+}
+
+function memStore() {
+  const records = {};
+  const claims = new Set();
+  return {
+    records,
+    async getSettings() { return { projects: ['FIN'] }; },
+    async claim(k) { if (claims.has(k)) return false; claims.add(k); return true; },
+    async putRecord(r) { records[r.issueKey] = r; },
+    async listRecords() { return Object.values(records); },
+  };
+}
+
+test('Raising the Training cap in Confluence flips the over-cap ticket, and only that request', async () => {
+  let policy = policyFrom(DEFAULT_POLICY_PAGES);
+  const loadPolicy = async () => policy;
+  const jira = createMockJira(DEMO_REQUESTS);
+  jira.linkIssues = async () => {};
+  const store = memStore();
+  const service = createService({ jira, loadPolicy, llmExtract: null });
+  const ap = createAutopilot({ service, jira, store });
+  for (const i of jira.issues) await ap.run(i.key, 'FIN');
+  const blocked = Object.values(store.records).filter((r) => r.verdict === 'blocked' && r.category === 'Training');
+  assert.equal(blocked.length, 1, 'one training request is over the cap before the edit');
+  const before = { ...store.records };
+  const commentsBefore = jira.comments.length;
+
+  // Someone edits the Approval Matrix: Training cap USD 2,000 -> USD 5,000.
+  policy = policyFrom(DEFAULT_POLICY_PAGES.map((pg) => ({ ...pg, body: pg.body.replace('<td>Training</td><td>USD 500</td><td>Department Head</td><td>USD 2,000</td>', '<td>Training</td><td>USD 500</td><td>Department Head</td><td>USD 5,000</td>') })));
+  const rc = createRecheck({ service, jira, store });
+  const out = await rc.run('FIN', { page: 'Approval Matrix', version: 4, url: 'https://x/wiki/am' });
+
+  assert.equal(out.flips.length, 1);
+  const flip = out.flips[0];
+  assert.equal(flip.issueKey, blocked[0].issueKey);
+  assert.equal(flip.fromVerdict, 'blocked');
+  assert.notEqual(flip.toVerdict, 'blocked');
+  assert.equal(jira.comments.length, commentsBefore + 1, 'one comment, on the request that changed');
+  const text = JSON.stringify(jira.comments.at(-1).body);
+  assert.match(text, /Approval Matrix/);
+  assert.match(text, /version 4/);
+  assert.match(text, /Outside policy →/);
+  assert.ok(jira.issues.find((i) => i.key === flip.issueKey).fields.labels.includes('lens-escalate') || jira.issues.find((i) => i.key === flip.issueKey).fields.labels.includes('lens-ready'));
+  // Every other record keeps its verdict.
+  for (const [k, r] of Object.entries(store.records)) if (k !== flip.issueKey) assert.equal(r.verdict, before[k].verdict, k);
+  const summary = rc.summarizeChange({ page: 'Approval Matrix', version: 4 }, [out]);
+  assert.ok(summary.released > 0);
+  assert.equal(summary.checked, out.checked.length);
+
+  // Editing again with no real change posts nothing.
+  const again = await rc.run('FIN', { page: 'Approval Matrix', version: 5 });
+  assert.equal(again.flips.length, 0);
+  assert.equal(jira.comments.length, commentsBefore + 1);
+});

@@ -100,3 +100,18 @@ test('jira adapter uses the new JQL search endpoint and label updates', async ()
   assert.equal(label[2], 'PUT');
   assert.deepEqual(JSON.parse(label[3]), { update: { labels: [{ remove: 'lens-blocked' }, { add: 'lens-ready' }] } });
 });
+
+test('a policy edit elsewhere drops the cached policy on the next read', async () => {
+  const { setPolicyStampReader } = await import('../src/adapters/confluence.js');
+  confluenceMode = 'pages';
+  let stamp = { version: 1 };
+  setPolicyStampReader(async () => stamp);
+  await loadPolicy({ fresh: true });
+  calls.length = 0;
+  await loadPolicy();
+  assert.equal(calls.filter((c) => c[1].startsWith('/wiki/api/v2/pages/')).length, 0, 'warm cache is used while the stamp is unchanged');
+  stamp = { version: 2 };
+  await loadPolicy();
+  assert.ok(calls.some((c) => c[1].startsWith('/wiki/api/v2/pages/')), 'a new stamp reloads the pages');
+  setPolicyStampReader(async () => null);
+});

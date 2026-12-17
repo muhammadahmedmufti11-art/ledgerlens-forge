@@ -50,6 +50,15 @@ export async function release(issueKey) {
   await kvs.delete(`claim:${issueKey}`);
 }
 
+/** Bumped on every policy page edit, so every running function drops its cached policy. */
+export async function putPolicyStamp(stamp) {
+  await kvs.set('policy-stamp', stamp);
+}
+
+export async function getPolicyStamp() {
+  return (await kvs.get('policy-stamp')) || null;
+}
+
 /** The last policy edit that re-checked this project's open requests (for the Spend Control banner). */
 export async function putPolicyChange(projectKey, change) {
   await kvs.set(`policy-change:${projectKey}`, change);

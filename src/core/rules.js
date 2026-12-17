@@ -170,6 +170,10 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
   } else {
     add('duplicate', 'pass', `No duplicate requests found in the last ${opts.windowDays || 60} days.`);
   }
+  const lookalikes = dup.matches.filter((m) => m.strength === 1 && !m.sameRequester);
+  if (!strong.length && lookalikes.length) {
+    add('lookalike', 'info', `${lookalikes.map((m) => m.issueKey).join(', ')} ${lookalikes.length > 1 ? 'have' : 'has'} the same vendor and amount but ${lookalikes.length > 1 ? 'were' : 'was'} raised by someone else. Worth a glance to make sure it isn't the same purchase.`);
+  }
   if (dup.split) {
     add('split', 'warn', `Together with ${dup.split.issues.join(', ')} this comes to ${fmt(dup.split.total, policyCurrency)}, over the ${fmt(dup.split.limit, policyCurrency)} limit. This may be a split purchase.`, 'splitting one purchase into several smaller requests to stay under an approval limit');
     if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;

@@ -19,7 +19,7 @@ Finance writes the spend policy in Confluence and approves requests in Jira, and
 | **Form fields** | Custom fields named Amount, Currency, Category, Vendor, Business purpose, Expense date or Cost centre (a Jira or JSM request form) are found by name and read first. The description is the fallback. |
 | **Spend Control** (`jira:projectPage`) | Money held before payment, split purchases caught, median time from request to verdict, where the money stands, spend by category, the list that still needs a person, the audit trail, approver mapping, the Autopilot switch, and a one-click demo setup. |
 | **Issue panel** | The same check on every request, with the approval path, the quoted clause per finding, "Check again" and "Post review to issue". |
-| **Rovo agent** | Five actions: check a request, search the policy, find duplicates, triage a queue, post the review. The agent is told to answer only from the cited passages. |
+| **Rovo agent** | Six actions: check a request, search the policy, find duplicates, triage a queue, explain what the last policy edit changed, post the review. The agent is told to answer only from the cited passages. |
 | **MCP** | A `rovo:mcp` server exposes the four read-only checks as MCP tools for other agents and approved MCP clients. |
 | **Forge LLM, only for gaps** | When a requester writes "about eleven hundred pounds", Forge LLM reads the amount, and the review marks that field as read by AI. It never supplies a business purpose. |
 | **Runs on Atlassian** | No external servers and no egress. |
@@ -62,7 +62,7 @@ Policy pages are read as the app, so keep them in a space your requesters may re
 
 1. Install with the link on the Devpost page, on **Jira** and on **Confluence** for the same site.
 2. Open any Jira project as a project admin. In the project sidebar, open **Spend Control** and press **Set up the demo**. It creates a **LedgerLens Finance Policy** space with the policy pages, switches Autopilot on for this project, maps the policy's approver roles to you, raises nine sample requests and reviews them. Without Confluence, it uses the built-in sample policy and says so.
-3. Raise your own request in that project, for example summary `Webcam and headset`, description `Amount: $340` / `Vendor: Dell` / `Purpose: customer calls`. The LedgerLens comment appears within about half a minute.
+3. Raise your own request in that project, for example summary `Webcam and headset`, description `Amount: $340` / `Category: Hardware` / `Vendor: Dell` / `Purpose: customer calls`, with any file attached as the receipt. The LedgerLens comment appears within about half a minute: it is the third Dell request, so it is flagged as a split purchase and assigned to the IT Director role (you, after the demo).
 4. Edit the **Approval Matrix** page: change the Training maximum from USD 2,000 to USD 3,000 and publish. Within a minute or two, the AWS re:Invent request gets a comment that its verdict changed, and Spend Control shows the change and that the two policy pages now disagree.
 5. Rovo chat: pick **LedgerLens Finance Reviewer** and ask "Which requests in this project need attention?" or "Can I expense a hotel in London?". Rovo must be on for the site.
 
@@ -70,7 +70,7 @@ Policy pages are read as the app, so keep them in a space your requesters may re
 
 ```bash
 npm install
-npm test            # 56 tests: policy logic, Autopilot, policy watch, conflicts, form fields, adapters against a mocked Forge API
+npm test            # 58 tests: policy logic, Autopilot, policy watch, conflicts, form fields, adapters against a mocked Forge API
 npm run simulate    # the checks on the demo requests, locally
 forge register && forge deploy
 forge install --site your-site.atlassian.net --product jira

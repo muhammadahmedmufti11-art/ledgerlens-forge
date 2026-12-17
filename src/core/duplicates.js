@@ -39,7 +39,13 @@ export function findDuplicates(req, others, { windowDays = 60, limit = null, toB
     if (gap > windowDays) continue;
     let reason = '';
     let strength = 0;
-    if (sameVendor && sameAmount) {
+    const mine = sameRequester(req, o);
+    // Two people can buy the same item from the same vendor; only an unknown or matching requester makes it a likely duplicate.
+    const otherPerson = req.reporter?.accountId && o.reporter?.accountId && !mine;
+    if (sameVendor && sameAmount && otherPerson) {
+      reason = 'same vendor and amount, raised by someone else';
+      strength = 1;
+    } else if (sameVendor && sameAmount) {
       reason = 'same vendor and amount';
       strength = gap <= 7 ? 3 : 2;
     } else if (sameAmount && o.expenseDate && o.expenseDate === req.expenseDate && sameRequester(req, o)) {
@@ -50,7 +56,7 @@ export function findDuplicates(req, others, { windowDays = 60, limit = null, toB
       reason = 'same requester and vendor';
       strength = 1;
     }
-    if (strength) matches.push({ issueKey: o.issueKey, summary: o.summary, amount: o.amount, currency: o.currency, baseAmount: base(o), vendor: o.vendor, date: o.expenseDate || o.created?.slice(0, 10), reason, strength, daysApart: Math.round(gap) });
+    if (strength) matches.push({ issueKey: o.issueKey, summary: o.summary, amount: o.amount, currency: o.currency, baseAmount: base(o), vendor: o.vendor, date: o.expenseDate || o.created?.slice(0, 10), reason, strength, sameRequester: Boolean(mine), daysApart: Math.round(gap) });
   }
   matches.sort((a, b) => b.strength - a.strength || a.daysApart - b.daysApart);
 
@@ -61,7 +67,7 @@ export function findDuplicates(req, others, { windowDays = 60, limit = null, toB
     // Exact duplicates are reported separately. A resubmission of the same item (same amount)
     // is counted once, so the split total is not inflated by a duplicate.
     const related = [];
-    for (const m of matches.filter((x) => x.strength === 1).sort((a, b) => b.daysApart - a.daysApart)) {
+    for (const m of matches.filter((x) => x.strength === 1 && x.sameRequester).sort((a, b) => b.daysApart - a.daysApart)) {
       if (!related.some((r) => r.baseAmount != null && m.baseAmount != null && Math.abs(r.baseAmount - m.baseAmount) <= Math.max(0.01, m.baseAmount * 0.01))) related.push(m);
     }
     // Totals are in the policy currency, so a GBP and a USD request add up correctly.

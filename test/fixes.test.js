@@ -113,3 +113,15 @@ test('a category saved by name is restored, so Spend Control and the review agre
 test('citation links use Confluence Cloud heading anchors', () => {
   assert.equal(anchorFor('Training and conferences'), 'Training-and-conferences');
 });
+
+test('two people buying the same thing from the same vendor is not blocked as a duplicate', () => {
+  const mine = { issueKey: 'F-2', amount: 340, currency: 'USD', vendor: 'Dell', created: '2026-12-02T10:00:00Z', reporter: bob };
+  const theirs = { issueKey: 'F-1', amount: 340, currency: 'USD', vendor: 'Dell', created: '2026-12-01T10:00:00Z', reporter: alice };
+  const dup = findDuplicates(mine, [theirs]);
+  assert.equal(dup.matches.filter((m) => m.strength >= 2).length, 0);
+  assert.equal(dup.matches[0].sameRequester, false);
+  // A different person's purchase never counts toward a split either.
+  assert.equal(findDuplicates({ ...mine, amount: 300 }, [{ ...theirs, amount: 300 }], { limit: 500 }).split, null);
+  // The same person resubmitting it still is a duplicate.
+  assert.equal(findDuplicates(mine, [{ ...theirs, reporter: bob }]).matches[0].strength, 3);
+});

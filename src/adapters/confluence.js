@@ -9,9 +9,29 @@ import { DEFAULT_POLICY_PAGES } from '../data/default-policy.js';
 const TTL_MS = 5 * 60 * 1000;
 let cache = null; // survives between invocations while the function stays warm
 
+let readStamp = async () => null;
+
 /** Forget the cached policy, e.g. after the demo setup writes new pages. */
 export function resetPolicyCache() {
   cache = null;
+}
+
+/**
+ * How to read the shared policy stamp, which the policy watch bumps on every policy edit.
+ * Each warm function keeps its own cache, so without this a page or panel could show the
+ * old policy for up to five minutes after an edit.
+ */
+export function setPolicyStampReader(fn) {
+  readStamp = fn;
+}
+
+async function currentStamp() {
+  try {
+    const s = await readStamp();
+    return s ? JSON.stringify(s) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function policyLabel() {
@@ -79,7 +99,8 @@ async function fetchPolicyPages() {
  * @returns {Promise<{index:object, retriever:object, source:'confluence'|'sample', note?:string}>}
  */
 export async function loadPolicy({ fresh = false } = {}) {
-  if (!fresh && cache && Date.now() - cache.at < TTL_MS) return cache.value;
+  const stamp = await currentStamp();
+  if (!fresh && cache && Date.now() - cache.at < TTL_MS && cache.stamp === stamp) return cache.value;
   let pages = [];
   let note;
   try {
@@ -97,7 +118,7 @@ export async function loadPolicy({ fresh = false } = {}) {
     note = 'Your policy pages have no approval matrix table, so sample limits are in use. Add a table with Category and limit columns.';
   }
   const value = { index, retriever: createRetriever(index.chunks), source, note };
-  if (source === 'confluence') cache = { at: Date.now(), value };
+  if (source === 'confluence') cache = { at: Date.now(), value, stamp };
   return value;
 }
 

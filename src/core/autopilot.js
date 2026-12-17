@@ -56,7 +56,7 @@ export function createAutopilot({ service, jira, store, now = () => Date.now(), 
     // Route it: if an admin mapped this approver role to a person, assign the request to them.
     let assignedTo = null;
     const approverId = approverFor(settings?.approvers, result.approver);
-    if (approverId && (result.verdict === 'escalate' || result.verdict === 'blocked') && jira.assignIssue) {
+    if (approverId && (result.verdict === 'escalate' || result.verdict === 'blocked' || result.split) && jira.assignIssue) {
       try {
         await jira.assignIssue(issueKey, approverId);
         assignedTo = approverId;

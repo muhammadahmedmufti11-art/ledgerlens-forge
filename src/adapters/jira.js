@@ -123,6 +123,18 @@ const asUserJira = makeJira(() => api.asUser());
 export const asApp = makeJira(() => api.asApp());
 export const { getIssue, recentProjectIssues, openProjectIssues } = asUserJira;
 
+/**
+ * True when the current user may comment on the issue. LedgerLens posts as the app, so a person
+ * who can only browse must not be able to make it comment for them.
+ */
+export async function canComment(issueKey) {
+  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?issueKey=${issueKey}&permissions=ADD_COMMENTS`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) return false;
+  return Boolean((await res.json())?.permissions?.ADD_COMMENTS?.havePermission);
+}
+
 /** True when the current user may administer the project (used to switch Autopilot on or off). */
 export async function canAdminProject(projectKey, accountId) {
   // Project admins and Jira admins may change LedgerLens settings for a project.

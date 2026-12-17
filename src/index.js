@@ -2,7 +2,7 @@
 import Resolver from '@forge/resolver';
 import { Queue } from '@forge/events';
 import * as jira from './adapters/jira.js';
-import { loadPolicy, resetPolicyCache, policyPageInfo } from './adapters/confluence.js';
+import { loadPolicy, resetPolicyCache, policyPageInfo, setPolicyStampReader } from './adapters/confluence.js';
 import { ensurePolicyPages, raiseDemoRequests } from './adapters/demo.js';
 import { llmExtract } from './adapters/llm.js';
 import { createService } from './core/service.js';
@@ -13,6 +13,7 @@ import { buildStats } from './core/stats.js';
 import { createRecheck } from './core/recheck.js';
 
 const loadKnown = (projectKey) => store.listRecords(projectKey);
+setPolicyStampReader(() => store.getPolicyStamp());
 const service = createService({ jira, loadPolicy, llmExtract, loadKnown });
 // Autopilot runs from an event with no user, so it reads Jira as the app.
 const appService = createService({ jira: jira.asApp, loadPolicy, llmExtract, loadKnown });
@@ -71,9 +72,43 @@ export async function findDuplicateRequests(payload) {
   }
 }
 
+async function mustComment(issueKey) {
+  if (!(await jira.canComment(issueKey))) {
+    const e = new Error(`You don't have permission to comment on ${issueKey}, so LedgerLens can't post a review there for you.`);
+    throw e;
+  }
+}
+
 export async function postPolicyReview(payload) {
   try {
-    return { ok: true, ...(await service.postReview(issueKeyFrom(payload))) };
+    const key = issueKeyFrom(payload);
+    await mustComment(key);
+    return { ok: true, ...(await service.postReview(key)) };
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+export async function policyChanges(payload) {
+  try {
+    const projectKey = projectKeyFrom(payload);
+    if (!projectKey) throw new Error('Name a Jira project, like FIN.');
+    const change = await store.getPolicyChange(projectKey);
+    if (!change) return { ok: true, projectKey, change: null, note: `No policy page has been edited since Autopilot started watching ${projectKey}.` };
+    return {
+      ok: true,
+      projectKey,
+      change: {
+        page: change.page,
+        version: change.version ?? null,
+        url: change.url || null,
+        at: change.at,
+        requestsRechecked: change.checked ?? null,
+        verdictsChanged: (change.flips || []).map((f) => ({ issueKey: f.issueKey, summary: f.summary, from: f.from, to: f.to, usdAmount: f.usdAmount ?? null })),
+        releasedUsd: change.released || 0,
+        newlyHeldUsd: change.held || 0,
+      },
+    };
   } catch (e) {
     return failure(e);
   }
@@ -110,6 +145,7 @@ resolver.define('check', async ({ payload, context }) => {
 resolver.define('post', async ({ context }) => {
   try {
     const key = context?.extension?.issue?.key;
+    await mustComment(key);
     const result = await service.check(key);
     const out = await service.postReview(key, { result });
     // Keep an audit record of manual reviews too (Autopilot's own record is left as it is).
@@ -174,6 +210,8 @@ export async function policyWatchHandler(event) {
     const settings = await store.getSettings().catch(() => null);
     const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
     const change = { page: info.page, version: info.version, url: info.url };
+    // Every running copy of the app drops its cached policy on its next read.
+    await store.putPolicyStamp({ pageId: String(pageId), version: info.version ?? null, at: new Date().toISOString() }).catch((e) => console.warn(`Could not bump the policy stamp: ${e.message}`));
     if (projects.length) await recheckQueue.push(projects.map((projectKey) => ({ body: { projectKey, change } })));
   } catch (e) {
     console.error(`Policy watch failed on page ${pageId}:`, e);
@@ -181,12 +219,18 @@ export async function policyWatchHandler(event) {
 }
 
 export async function policyRecheckConsumer(event) {
-  const { projectKey, change } = event?.body || {};
+  const { projectKey, change, done = [], earlier = [] } = event?.body || {};
   if (!projectKey || !change) return;
   resetPolicyCache();
-  const out = await recheck.run(projectKey, change, { budgetMs: 240000 });
-  await store.putPolicyChange(projectKey, recheck.summarizeChange(change, [out]));
+  const out = await recheck.run(projectKey, change, { budgetMs: 240000, skip: done });
+  // The banner sums every part of a long re-check, not just the last one.
+  const runs = [...earlier, { flips: out.flips, checked: out.checked }];
+  await store.putPolicyChange(projectKey, recheck.summarizeChange(change, runs));
   console.log(`Policy ${change.page} v${change.version}: ${projectKey} re-checked ${out.checked.length}, ${out.flips.length} changed, ${out.remaining.length} left`);
+  // Out of time with requests left: hand the rest to a fresh run.
+  if (out.remaining.length && out.checked.length) {
+    await recheckQueue.push([{ body: { projectKey, change, done: [...done, ...out.checked], earlier: runs } }]);
+  }
 }
 
 // ---------- Spend Control project page ----------

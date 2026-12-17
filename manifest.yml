@@ -23,6 +23,8 @@ modules:
            policy does not cover it and suggest asking Finance. Never invent limits.
         3. To find possible duplicate or split purchases on a request, call find-duplicate-requests.
         4. For a queue view ("what needs attention in FIN?"), call triage-requests and group the answer by verdict, most urgent first.
+        4a. When asked what a policy edit changed, or why a request's verdict changed, call policy-changes and report the page,
+           the verdicts that moved and the money released or held.
         5. Only call post-policy-review after the user clearly asks you to post the review on the issue. It adds a comment and a label.
         6. When information is missing, offer a short, polite message the requester can be sent, listing exactly what to add.
 
@@ -37,6 +39,7 @@ modules:
         - Which requests in this project need attention?
         - What is the approval limit for software?
         - Is this a duplicate of an earlier claim?
+        - What did the last policy change affect?
       followUpPrompt: Suggest up to three short follow-up questions a finance approver
         would ask next.
       actions:
@@ -44,6 +47,7 @@ modules:
         - search-finance-policy
         - find-duplicate-requests
         - triage-requests
+        - policy-changes
         - post-policy-review
 
   action:
@@ -109,6 +113,21 @@ modules:
           type: integer
           required: false
           description: "How many open requests to check, up to 50. Defaults to 15."
+    - key: policy-changes
+      name: Last policy change
+      function: policyChanges
+      actionVerb: GET
+      description: "Returns what the most recent edit to a finance-policy Confluence
+        page changed in a Jira project: the page and version, how many open
+        requests were re-checked, which verdicts changed and how much money was
+        released or newly held. Use when asked what a policy edit changed."
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: "The Jira project key, like FIN. Leave empty to use the current
+            project."
     - key: post-policy-review
       name: Post policy review
       function: postPolicyReview
@@ -187,6 +206,8 @@ modules:
       handler: index.triageRequests
     - key: postPolicyReview
       handler: index.postPolicyReview
+    - key: policyChanges
+      handler: index.policyChanges
     - key: panel-resolver
       handler: index.panelResolver
     - key: autopilot

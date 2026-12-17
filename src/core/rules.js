@@ -128,7 +128,7 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
     issueKey: req.issueKey,
     verdict,
     verdictLabel: LABEL[verdict],
-    approver: verdict === VERDICT.BLOCKED ? 'Finance controller' : approver,
+    approver: verdict === VERDICT.BLOCKED ? 'Finance Controller' : approver,
     request: {
       kind: req.kind,
       amount: req.amount,
@@ -158,4 +158,12 @@ export function summarize(result) {
     lines.push(`- ${c.message}${cite ? ` [Policy: ${cite.page}, ${cite.section}: ${cite.url}]` : ''}`);
   }
   return lines.join('\n');
+}
+
+/** The person mapped to an approver role, matching the role name without regard to capitals. */
+export function approverFor(approvers, role) {
+  if (!approvers || !role) return null;
+  if (approvers[role]) return approvers[role];
+  const k = Object.keys(approvers).find((x) => x.toLowerCase() === String(role).toLowerCase());
+  return k ? approvers[k] : null;
 }

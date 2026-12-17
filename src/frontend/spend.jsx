@@ -36,7 +36,6 @@ const tile = xcss({
   borderWidth: 'border.width',
   backgroundColor: 'elevation.surface.raised',
   flexGrow: 1,
-  flexBasis: '0px',
   minWidth: '180px',
 });
 
@@ -288,8 +287,8 @@ function App() {
           value={tiles.splits.count ? usd(tiles.splits.usd) : '0'}
           detail={tiles.splits.count ? `${plural(tiles.splits.count, 'group')} sent to a senior approver` : 'None found'}
         />
-        <Tile label="Time to verdict" value={speed} detail="Median Autopilot review, from request raised to review posted" />
-        <Tile label="Requests checked" value={String(tiles.checked)} detail="Each one against the live Confluence policy" />
+        <Tile label="Time to verdict" value={speed} detail="Median, raised to review posted" />
+        <Tile label="Requests checked" value={String(tiles.checked)} detail="Against the live Confluence policy" />
       </Inline>
 
       <Inline space="space.300" shouldWrap alignBlock="start">

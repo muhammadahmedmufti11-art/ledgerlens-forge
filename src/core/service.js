@@ -201,8 +201,10 @@ export function createService(deps) {
     const roles = new Set();
     for (const r of policy.index.matrix) if (r.approver) roles.add(r.approver);
     for (const e of policy.index.escalations || []) roles.add(e.approver);
-    roles.add('Finance controller');
-    return [...roles];
+    roles.add('Finance Controller');
+    // One picker per role, whatever capitals the policy pages use.
+    const seen = new Set();
+    return [...roles].filter((r) => (seen.has(r.toLowerCase()) ? false : seen.add(r.toLowerCase())));
   }
 
   return { check, searchPolicy, postReview, triage, audit, approverRoles };

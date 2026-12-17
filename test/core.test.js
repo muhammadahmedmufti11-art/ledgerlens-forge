@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildPolicyIndex, parseMoney } from '../src/core/policy.js';
 import { createRetriever } from '../src/core/retrieve.js';
 import { extractRequest } from '../src/core/extract.js';
-import { evaluateRequest, summarize, VERDICT } from '../src/core/rules.js';
+import { evaluateRequest, summarize, approverFor, VERDICT } from '../src/core/rules.js';
 import { DEFAULT_POLICY_PAGES } from '../src/data/default-policy.js';
 import { adfToText } from '../src/core/text.js';
 
@@ -130,4 +130,10 @@ test('summarize keeps each finding next to its own policy link', () => {
   });
   assert.match(text, /- A receipt is required over USD 25\. \[Policy: Expense and Spend Policy, Receipts and invoices: https:\/\/x\/policy#receipts\]/);
   assert.doesNotMatch(text, /matrix/);
+});
+
+test('approverFor matches a role whatever its capitals', () => {
+  assert.equal(approverFor({ 'Finance controller': 'acc-1' }, 'Finance Controller'), 'acc-1');
+  assert.equal(approverFor({ CFO: 'acc-2' }, 'CFO'), 'acc-2');
+  assert.equal(approverFor({}, 'CFO'), null);
 });

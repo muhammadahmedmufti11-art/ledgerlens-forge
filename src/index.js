@@ -4,7 +4,7 @@ import * as jira from './adapters/jira.js';
 import { loadPolicy } from './adapters/confluence.js';
 import { llmExtract } from './adapters/llm.js';
 import { createService } from './core/service.js';
-import { summarize } from './core/rules.js';
+import { summarize, approverFor } from './core/rules.js';
 import * as store from './adapters/store.js';
 import { createAutopilot, autopilotProjects, claimKeyFor } from './core/autopilot.js';
 import { buildStats } from './core/stats.js';
@@ -96,7 +96,7 @@ resolver.define('check', async ({ payload, context }) => {
       store.getRecord(key).catch(() => null),
       store.getSettings().catch(() => null),
     ]);
-    const approverAccountId = settings?.approvers?.[result.approver] || null;
+    const approverAccountId = approverFor(settings?.approvers, result.approver);
     return { ok: true, result, autopilot: record?.reviewedBy === 'autopilot' ? record : null, approverAccountId };
   } catch (e) {
     return failure(e);

@@ -60,7 +60,7 @@ function approvalPath(r) {
     ready: 'Line manager',
     escalate: r.approver,
     needs_info: 'Requester adds details',
-    blocked: 'Finance controller',
+    blocked: 'Finance Controller',
   }[r.verdict];
   const steps = ['Raised', 'Policy check', nextStep, 'Finance pays'];
   return steps.map((label, i) => ({

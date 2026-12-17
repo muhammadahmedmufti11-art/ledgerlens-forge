@@ -3,6 +3,7 @@
 // links likely duplicates and the other parts of a split purchase, and records the result
 // for the Spend Control page. Dependencies are injected so the flow runs in tests.
 
+import { approverFor } from './rules.js';
 export const DEFAULT_PROJECTS = ['FIN'];
 
 export function autopilotProjects(settings, envList) {
@@ -53,7 +54,7 @@ export function createAutopilot({ service, jira, store, now = () => Date.now(), 
 
     // Route it: if an admin mapped this approver role to a person, assign the request to them.
     let assignedTo = null;
-    const approverId = settings?.approvers?.[result.approver];
+    const approverId = approverFor(settings?.approvers, result.approver);
     if (approverId && (result.verdict === 'escalate' || result.verdict === 'blocked') && jira.assignIssue) {
       try {
         await jira.assignIssue(issueKey, approverId);

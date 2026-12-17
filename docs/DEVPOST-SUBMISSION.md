@@ -55,7 +55,7 @@ The policy and the requests are already in Atlassian. We wanted an app that keep
 - **Policy index:** Confluence pages are split by heading into citable clauses and ranked with BM25 and finance query expansion. The approval-matrix table becomes limits, approvers and receipt thresholds. Prose becomes escalation tiers, yearly allowances, the exception approver and cross-page conflicts. Teams keep writing policy the way they do now; LedgerLens needs a label and a matrix table.
 - **Deterministic first:** finance needs the same answer every time, so the rules engine decides. Forge LLM only reads a field the rules can't, such as "about eleven hundred pounds", and the review marks it as read by AI. It never supplies a business purpose.
 - **Permissions:** the panel and the agent read issues as the user. Autopilot and policy watch have no user, so they read as the app, only in projects an admin switched on. Comments, labels and links are written as the app, and a retried event never reviews a request twice.
-- **Tests:** 55 automated tests cover the policy parsing, the checks, Autopilot, policy watch, conflicts, form fields, the Spend Control numbers, the full flow on the demo requests, and the Jira and Confluence adapters against a mocked Forge API. GitHub Actions runs them on every push and deploys with the Forge CLI.
+- **Tests:** 56 automated tests cover the policy parsing, the checks, Autopilot, policy watch, conflicts, form fields, the Spend Control numbers, the full flow on the demo requests, and the Jira and Confluence adapters against a mocked Forge API. GitHub Actions runs them on every push and deploys with the Forge CLI.
 
 ## Challenges we ran into
 

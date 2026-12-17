@@ -23,6 +23,7 @@ const requestConfluence = async (path) => {
   if (path.startsWith('/wiki/api/v2/labels/77/pages')) return respond({ results: DEFAULT_POLICY_PAGES.map((p, i) => ({ id: String(100 + i) })) });
   if (path.startsWith('/wiki/api/v2/labels')) {
     if (confluenceMode === 'stale') return respond({ results: [{ id: '88', name: 'finance-policy', prefix: 'global' }] });
+    if (confluenceMode === 'pages') return respond({ results: [{ id: '77', name: 'finance-policy', prefix: 'global' }] });
     if (confluenceMode !== 'unindexed') return respond({ results: [] });
     return path.includes('cursor=')
       ? respond({ results: [{ id: '77', name: 'finance-policy', prefix: 'global' }] })
@@ -64,6 +65,12 @@ test('finds labelled pages through the label API when search has not indexed the
 
 test('ignores a page that search still lists after its label was removed', async () => {
   confluenceMode = 'stale';
+  const p = await loadPolicy({ fresh: true });
+  assert.equal(p.source, 'sample');
+});
+
+test('ignores search when the label no longer exists anywhere', async () => {
+  confluenceMode = 'gone';
   const p = await loadPolicy({ fresh: true });
   assert.equal(p.source, 'sample');
 });

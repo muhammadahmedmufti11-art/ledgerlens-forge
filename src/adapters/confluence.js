@@ -37,7 +37,9 @@ async function pageIdsByLabel(name) {
     }
     const next = data._links?.next;
     cursor = next ? new URL(next, 'https://x').searchParams.get('cursor') : null;
-    if (!cursor) break;
+    // The label list is complete and no page carries the label (Confluence drops a label once
+    // its last page loses it), so there are no policy pages, whatever search still says.
+    if (!cursor) return [];
   }
   return null;
 }
@@ -45,7 +47,7 @@ async function pageIdsByLabel(name) {
 /**
  * Ids of the pages that carry the policy label. The label's own page list is read first, because
  * Confluence search can lag behind for hours both when a label is added and when it is removed.
- * Search is used only when the label has never existed here or the label API can't be read.
+ * Search is used only when the label list is too long to read in full or the label API can't be read.
  */
 export async function policyPageIds() {
   const labelled = await pageIdsByLabel(policyLabel()).catch(() => null);

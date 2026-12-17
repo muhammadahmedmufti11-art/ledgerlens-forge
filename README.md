@@ -70,7 +70,7 @@ Policy pages are read as the app, so keep them in a space your requesters may re
 
 ```bash
 npm install
-npm test            # 55 tests: policy logic, Autopilot, policy watch, conflicts, form fields, adapters against a mocked Forge API
+npm test            # 56 tests: policy logic, Autopilot, policy watch, conflicts, form fields, adapters against a mocked Forge API
 npm run simulate    # the checks on the demo requests, locally
 forge register && forge deploy
 forge install --site your-site.atlassian.net --product jira

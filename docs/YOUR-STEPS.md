@@ -19,7 +19,7 @@ In Claude.ai, add a custom connector for Atlassian's Remote MCP server and sign 
 The production build is already deployed. In developer.atlassian.com > Console > LedgerLens > **Distribution**, press **Edit** and choose **Sharing with anyone** (not "Sharing within organization"). The form then needs:
 - **Company/Department:** your name, or "Independent developer".
 - **Customer support contact:** an email or web address where judges can reach you.
-- **Privacy policy** (required) and **Terms of service** (optional): public addresses of the pages in `docs/legal/`.
+- **Privacy policy** (required) and **Terms of service** (optional): the Claude Doc "LedgerLens privacy policy, terms and support" holds all three. Open it, press **Share**, turn on the link that anyone can open, and paste that link into both boxes. The same text is in `docs/legal/` if you'd rather host it elsewhere.
 - **Does your app store personal data?** Yes. It keeps Atlassian account IDs (who reviewed a request, mapped approvers) in Forge storage for longer than 24 hours.
 
 Saving that form is a declaration to Atlassian, so it's yours to press. Then tick **Jira** and **Confluence** if asked, and copy the installation link.

@@ -133,12 +133,14 @@ function DemoSetup({ projectKey, onDone }) {
       raised += res.raised?.length || 0;
       if (!res.remaining) break;
     }
-    // Autopilot reviews each request a few seconds after it is raised; wait for the reviews.
-    for (let i = 0; i < 20; i++) {
-      setStep(`${where}${raised} requests raised. Autopilot is reviewing them…`);
-      await new Promise((r) => setTimeout(r, 4000));
-      const o = await invoke('overview');
-      if (o.ok && o.stats?.tiles?.autopilot?.count >= raised) break;
+    // The app raised these itself, so it runs Autopilot on them here, a few per call.
+    let reviewed = 0;
+    for (let i = 0; i < 10; i++) {
+      setStep(`${where}${raised} requests raised. Autopilot has reviewed ${reviewed}…`);
+      const res = await invoke('setupDemo', { stage: 'review' });
+      if (!res.ok) return fail(res.error);
+      reviewed += res.reviewed || 0;
+      if (!res.remaining) break;
     }
     setStep(null);
     onDone();

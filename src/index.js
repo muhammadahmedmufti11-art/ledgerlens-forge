@@ -222,33 +222,39 @@ spend.define('saveApprovers', async ({ payload, context }) => {
   }
 });
 
-// Catch up: review open requests raised before Autopilot was on. A few per call, so each
-// call stays well inside the function time limit; the page calls again until none are left.
+// Review open requests that have no LedgerLens review yet, a few per call, so each call
+// stays well inside the function time limit; the page calls again until none are left.
+// catchUp marks reviews of requests raised before Autopilot was on (no time-to-verdict).
+async function reviewPending(projectKey, { catchUp }) {
+  const started = Date.now();
+  const [open, records] = await Promise.all([jira.asApp.openProjectIssues(projectKey, 50), store.listRecords(projectKey).catch(() => [])]);
+  const recById = new Map(records.map((r) => [r.issueKey, r.issueId]));
+  const ids = new Map(open.map((i) => [i.key, i.id]));
+  const done = new Set(open.filter((i) => recById.has(i.key) && (!recById.get(i.key) || recById.get(i.key) === i.id)).map((i) => i.key));
+  const todo = open.map((i) => i.key).filter((k) => !done.has(k)).reverse(); // oldest first
+  let reviewed = 0;
+  for (const key of todo) {
+    if (reviewed >= 3 || Date.now() - started > 12000) break;
+    const out = await autopilot.run(key, projectKey, { catchUp, issueId: ids.get(key) });
+    if (out.reviewed) reviewed++;
+    else done.add(key);
+  }
+  return { reviewed, remaining: Math.max(0, todo.length - reviewed - todo.filter((k) => done.has(k)).length) };
+}
+
 spend.define('catchUp', async ({ context }) => {
   try {
     const projectKey = context?.extension?.project?.key;
     if (!(await jira.canAdminProject(projectKey, context?.accountId))) return { ok: false, error: 'Only a project admin can do this.' };
-    const started = Date.now();
-    const [open, records] = await Promise.all([jira.asApp.openProjectIssues(projectKey, 50), store.listRecords(projectKey).catch(() => [])]);
-    const recById = new Map(records.map((r) => [r.issueKey, r.issueId]));
-    const ids = new Map(open.map((i) => [i.key, i.id]));
-    const done = new Set(open.filter((i) => recById.has(i.key) && (!recById.get(i.key) || recById.get(i.key) === i.id)).map((i) => i.key));
-    const todo = open.map((i) => i.key).filter((k) => !done.has(k)).reverse(); // oldest first
-    let reviewed = 0;
-    for (const key of todo) {
-      if (reviewed >= 3 || Date.now() - started > 12000) break;
-      const out = await autopilot.run(key, projectKey, { catchUp: true, issueId: ids.get(key) });
-      if (out.reviewed) reviewed++;
-      else done.add(key);
-    }
-    return { ok: true, reviewed, remaining: Math.max(0, todo.length - reviewed - todo.filter((k) => done.has(k)).length) };
+    return { ok: true, ...(await reviewPending(projectKey, { catchUp: true })) };
   } catch (e) {
     return failure(e);
   }
 });
 
 // One-click demo for judges and first-time admins. The page calls 'policy' once, then
-// 'requests' until none remain. Requests are raised as the admin, so Autopilot reviews them.
+// 'requests' until none remain, then 'review' until none remain. The Autopilot trigger
+// ignores events the app itself causes, so the demo runs Autopilot on its own requests.
 spend.define('setupDemo', async ({ payload, context }) => {
   try {
     const projectKey = context?.extension?.project?.key;
@@ -263,6 +269,7 @@ spend.define('setupDemo', async ({ payload, context }) => {
       await store.setSettings({ ...settings, projects, approvers });
       return { ok: true, policy };
     }
+    if (payload?.stage === 'review') return { ok: true, ...(await reviewPending(projectKey, { catchUp: false })) };
     return { ok: true, ...(await raiseDemoRequests(projectKey)) };
   } catch (e) {
     return failure(e);

@@ -1,0 +1,38 @@
+// Prepares a fresh-install test on our own site: takes the policy label off the existing policy
+// pages (so LedgerLens behaves as on a new site) and makes an empty Jira project for the demo.
+// FRESH_ACTION=unlabel|relabel, FRESH_PAGES=comma-separated page ids, FRESH_PROJECT=key to create.
+import { call, requireEnv } from './atlassian-http.js';
+
+requireEnv();
+const label = process.env.POLICY_LABEL || 'finance-policy';
+const action = process.env.FRESH_ACTION || 'unlabel';
+const pages = String(process.env.FRESH_PAGES || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+for (const id of pages) {
+  const res = action === 'relabel'
+    ? await call(`/wiki/rest/api/content/${id}/label`, { method: 'POST', body: JSON.stringify([{ prefix: 'global', name: label }]) })
+    : await call(`/wiki/rest/api/content/${id}/label/${encodeURIComponent(label)}`, { method: 'DELETE' });
+  console.log(`${action} page ${id}: ${res.status}`);
+}
+
+const key = (process.env.FRESH_PROJECT || '').trim().toUpperCase();
+if (key) {
+  const have = await call(`/rest/api/3/project/${key}`);
+  if (have.ok) console.log(`Project ${key} already exists.`);
+  else {
+    const me = await (await call('/rest/api/3/myself')).json();
+    const res = await call('/rest/api/3/project', {
+      method: 'POST',
+      body: JSON.stringify({
+        key,
+        name: process.env.FRESH_PROJECT_NAME || 'Spend Requests',
+        projectTypeKey: 'business',
+        projectTemplateKey: 'com.atlassian.jira-core-project-templates:jira-core-simplified-task-tracking',
+        leadAccountId: me.accountId,
+        assigneeType: 'UNASSIGNED',
+      }),
+    });
+    console.log(`Create project ${key}: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) process.exit(1);
+  }
+}

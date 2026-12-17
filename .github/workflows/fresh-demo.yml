@@ -1,0 +1,40 @@
+name: Fresh demo test
+# Takes the policy label off the existing pages and makes an empty project, so the one-click demo
+# runs as it would on a judge's new site. Run again with action "relabel" to undo the label change.
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Site
+        required: true
+        default: one-atlas-ioyb.atlassian.net
+      action:
+        description: unlabel or relabel
+        required: true
+        default: unlabel
+      pages:
+        description: Page ids, comma-separated
+        required: false
+        default: '2621452,2686977'
+      project:
+        description: Project key to create (empty for none)
+        required: false
+        default: ''
+permissions:
+  contents: read
+jobs:
+  fresh:
+    runs-on: ubuntu-latest
+    env:
+      ATLASSIAN_SITE: ${{ inputs.site }}
+      ATLASSIAN_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN || secrets.FORGE_API_TOKEN }}
+      FRESH_ACTION: ${{ inputs.action }}
+      FRESH_PAGES: ${{ inputs.pages }}
+      FRESH_PROJECT: ${{ inputs.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/fresh-demo.js

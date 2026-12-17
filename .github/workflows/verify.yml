@@ -43,6 +43,7 @@ jobs:
       - name: Raise a QA request
         if: ${{ inputs.qa_request }}
         run: PROJECT_KEY=QA PROJECT_NAME="LedgerLens QA" SEED_ONLY="${{ inputs.qa_which }}" SUMMARY_SUFFIX="${{ inputs.qa_suffix }}" node scripts/seed-jira.js && sleep 120
+      - run: node scripts/debug-confluence.js
       - run: node scripts/verify-jira.js
       - if: ${{ inputs.qa_request }}
         run: PROJECT_KEY=QA node scripts/verify-jira.js

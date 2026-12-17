@@ -117,10 +117,9 @@ modules:
       name: Last policy change
       function: policyChanges
       actionVerb: GET
-      description: "Returns what the most recent edit to a finance-policy Confluence
-        page changed in a Jira project: the page and version, how many open
-        requests were re-checked, which verdicts changed and how much money was
-        released or newly held. Use when asked what a policy edit changed."
+      description: "Returns what the last finance-policy page edit changed in a Jira
+        project: the page, requests re-checked, verdicts that changed and money
+        released or held. Use when asked what a policy edit changed."
       inputs:
         projectKey:
           title: Project key

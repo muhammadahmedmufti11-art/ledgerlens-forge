@@ -56,7 +56,8 @@ jobs:
       - name: Turn Autopilot on for the demo project and the QA sandbox (development only)
         if: ${{ inputs.environment == 'development' }}
         run: forge variables set --non-interactive -e "$ENVIRONMENT" AUTOPILOT_PROJECTS "FIN,QA"
-      - run: forge deploy --non-interactive -e "$ENVIRONMENT"
+      - name: Deploy (approves the major version that a new scope brings)
+        run: forge deploy --non-interactive -e "$ENVIRONMENT" --approve MAJOR_VERSION_RULE
       - name: Pick the site
         run: |
           if [ -n "$INPUT_SITE" ]; then

@@ -10,7 +10,7 @@ import { summarize, approverFor } from './core/rules.js';
 import * as store from './adapters/store.js';
 import { createAutopilot, autopilotProjects, claimKeyFor } from './core/autopilot.js';
 import { buildStats } from './core/stats.js';
-import { createRecheck } from './core/recheck.js';
+import { createRecheck, changeStillRelevant } from './core/recheck.js';
 
 const loadKnown = (projectKey) => store.listRecords(projectKey);
 setPolicyStampReader(() => store.getPolicyStamp());
@@ -93,7 +93,8 @@ export async function policyChanges(payload) {
   try {
     const projectKey = projectKeyFrom(payload);
     if (!projectKey) throw new Error('Name a Jira project, like FIN.');
-    const change = await store.getPolicyChange(projectKey);
+    const records = await store.listRecords(projectKey).catch(() => []);
+    const change = changeStillRelevant(await store.getPolicyChange(projectKey), records);
     if (!change) return { ok: true, projectKey, change: null, note: `No policy page has been edited since Autopilot started watching ${projectKey}.` };
     return {
       ok: true,
@@ -249,6 +250,7 @@ spend.define('overview', async ({ context }) => {
       service.approverRoles().catch(() => []),
       store.getPolicyChange(projectKey).catch(() => null),
     ]);
+    const liveChange = changeStillRelevant(policyChange, records);
     const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
     const reviewed = new Set(records.map((r) => r.issueKey));
     return {
@@ -262,7 +264,7 @@ spend.define('overview', async ({ context }) => {
       stats: buildStats(audit.results, records),
       roles,
       approvers: settings?.approvers || {},
-      policyChange,
+      policyChange: liveChange,
       policyConflicts: audit.policyConflicts || [],
       auditTrail: records
         .filter((r) => r.checkedAt)
@@ -344,6 +346,7 @@ spend.define('setupDemo', async ({ payload, context }) => {
     if (payload?.stage === 'policy') {
       const policy = await ensurePolicyPages(projectKey);
       resetPolicyCache();
+      await store.clearPolicyChange(projectKey).catch(() => {});
       const settings = (await store.getSettings().catch(() => null)) || {};
       const projects = [...new Set([...autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS), projectKey])];
       const approvers = { ...(settings.approvers || {}) };

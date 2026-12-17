@@ -67,3 +67,7 @@ export async function putPolicyChange(projectKey, change) {
 export async function getPolicyChange(projectKey) {
   return (await kvs.get(`policy-change:${projectKey}`)) || null;
 }
+
+export async function clearPolicyChange(projectKey) {
+  await kvs.delete(`policy-change:${projectKey}`);
+}

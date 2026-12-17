@@ -114,3 +114,15 @@ export function createRecheck({ service, jira, store, now = () => Date.now() }) 
 
   return { run, summarizeChange };
 }
+
+/**
+ * A policy edit that happened before every request in the project was reviewed touched none of
+ * them (for example, the project was emptied and its requests raised again), so it is not news.
+ */
+export function changeStillRelevant(change, records) {
+  if (!change) return null;
+  const at = Date.parse(change.at);
+  const reviewed = (records || []).map((r) => Date.parse(r.checkedAt)).filter((t) => Number.isFinite(t));
+  if (Number.isFinite(at) && reviewed.length && Math.min(...reviewed) > at) return null;
+  return change;
+}

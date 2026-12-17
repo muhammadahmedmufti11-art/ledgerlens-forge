@@ -125,3 +125,13 @@ test('two people buying the same thing from the same vendor is not blocked as a 
   // The same person resubmitting it still is a duplicate.
   assert.equal(findDuplicates(mine, [{ ...theirs, reporter: bob }]).matches[0].strength, 3);
 });
+
+import { changeStillRelevant } from '../src/core/recheck.js';
+
+test('a policy edit from before every current request is not shown as news', () => {
+  const change = { at: '2026-12-17T10:00:00Z', flips: [] };
+  assert.equal(changeStillRelevant(change, [{ checkedAt: '2026-12-17T11:00:00Z' }]), null);
+  assert.equal(changeStillRelevant(change, [{ checkedAt: '2026-12-17T09:00:00Z' }, { checkedAt: '2026-12-17T11:00:00Z' }]), change);
+  assert.equal(changeStillRelevant(change, []), change);
+  assert.equal(changeStillRelevant(null, []), null);
+});

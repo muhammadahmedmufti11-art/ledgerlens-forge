@@ -11,6 +11,10 @@ on:
         description: Site to install on (example.atlassian.net). Leave empty to use your 90-day demo site with Rovo.
         required: false
         default: ''
+      install:
+        description: Install on a site after deploying (untick for the production build that judges install from the sharing link)
+        type: boolean
+        default: true
       seed:
         description: Create the FIN space, FIN project and demo data
         type: boolean
@@ -59,6 +63,7 @@ jobs:
       - name: Deploy (approves the major version that a new scope brings)
         run: forge deploy --non-interactive -e "$ENVIRONMENT" --approve MAJOR_VERSION_RULE
       - name: Pick the site
+        if: ${{ inputs.install }}
         run: |
           if [ -n "$INPUT_SITE" ]; then
             SITE="$INPUT_SITE"
@@ -76,6 +81,7 @@ jobs:
           echo "Site: $SITE"
           echo "SITE=$SITE" >> "$GITHUB_ENV"
       - name: Install or upgrade (Jira first, then Confluence)
+        if: ${{ inputs.install }}
         run: |
           # Jira is the required product. Retry because a new site can be listed before it is ready.
           ok=""
@@ -93,7 +99,7 @@ jobs:
       - name: Runs on Atlassian check
         run: forge eligibility --non-interactive -e "$ENVIRONMENT" || true
       - name: Seed demo data
-        if: ${{ inputs.seed }}
+        if: ${{ inputs.install && inputs.seed }}
         env:
           ATLASSIAN_EMAIL: ${{ secrets.FORGE_EMAIL }}
           ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN || secrets.FORGE_API_TOKEN }}

@@ -6,9 +6,9 @@ Record at 1080p, browser zoomed to 110%, bookmarks and other tabs hidden. Cut th
 
 ## Before recording
 
-1. Use a fresh Jira project (for example key `DEMO`). Open **Spend Control** in its sidebar and press **Set up the demo**. Wait until it says the requests are reviewed.
+1. Start from a clean project: on GitHub, run the **Fresh demo test** workflow with `recreate` ticked (project `SPEND`). It deletes and recreates the Spend Requests project. Then open **Spend Control** in its sidebar and press **Set up the demo**. Wait until it says the requests are reviewed (about a minute).
 2. On Spend Control > **Approvers**, check that each role shows you, and save.
-3. In Confluence, open **Approval Matrix**. The Training row's Maximum must read **USD 2,000**. If an earlier take changed it, set it back and wait a few minutes before recording.
+3. In Confluence, open **Approval Matrix**. The Training row's Maximum must read **USD 2,000**. If an earlier take changed it, set it back, then redo step 1 so the project starts clean.
 4. Have this request ready to paste:
    - Summary: `Webcam and headset`
    - Description:
@@ -61,9 +61,9 @@ Record at 1080p, browser zoomed to 110%, bookmarks and other tabs hidden. Cut th
 
 ## 7. Ask Rovo (3:35 to 4:05)
 
-**Screen:** Rovo chat, LedgerLens Finance Reviewer. Ask "Which requests in DEMO need attention?" Then "Can I expense a hotel in London?" and show the cited answer.
+**Screen:** Rovo chat, LedgerLens Finance Reviewer. Ask "Which requests in SPEND need attention?", then "What did the last policy change affect?" Then "Can I expense a hotel in London?" and show the cited answer.
 
-**Say:** "The same checks are a Rovo agent with five actions, and an MCP server, so approvers can ask in plain English and other agents can use the checks as tools. Every answer cites the policy."
+**Say:** "The same checks are a Rovo agent with six actions, and an MCP server, so approvers can ask in plain English and other agents can use the checks as tools. Every answer cites the policy."
 
 ## 8. Close (4:05 to 4:20)
 
@@ -76,4 +76,4 @@ Record at 1080p, browser zoomed to 110%, bookmarks and other tabs hidden. Cut th
 ## Before uploading
 
 - Under 5 minutes, **Public** on YouTube, no copyrighted music.
-- Set the Training maximum back to USD 2,000 afterwards only if you plan another take.
+- For another take, set the Training maximum back to USD 2,000 and redo step 1.

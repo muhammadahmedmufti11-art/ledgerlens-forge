@@ -2,6 +2,7 @@
 // issue panel can show *why*, and a human approver can verify it in one click.
 import { formatCitations } from './retrieve.js';
 import { findDuplicates } from './duplicates.js';
+import { allowanceApplies } from './policy.js';
 
 const apart = (d) => (d === 0 ? 'same day' : `${d} day${d === 1 ? '' : 's'} apart`);
 
@@ -135,11 +136,13 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
     }
     // A yearly allowance in the prose ("up to USD 2,000 per year") counts this requester's year so far.
     const yearly = (index.annualCaps || {})[row.key];
-    if (yearly && req.reporter?.accountId) {
+    // It only applies to what the clause names: a home-office allowance doesn't cover a work monitor.
+    if (yearly && req.reporter?.accountId && allowanceApplies(yearly, `${req.summary || ''} ${req.text || ''}`)) {
       const year = String(req.created || req.expenseDate || '').slice(0, 4);
       const earlier = (opts.others || []).filter(
         (o) =>
           o && o.issueKey !== req.issueKey && o.reporter?.accountId === req.reporter.accountId && o.category?.key === row.key &&
+          allowanceApplies(yearly, `${o.summary || ''} ${o.text || ''}`) &&
           String(o.created || o.expenseDate || '').slice(0, 4) === year && (!req.created || !o.created || Date.parse(o.created) <= Date.parse(req.created))
       );
       const spent = earlier.reduce((s, o) => s + (toBase(o.amount, o.currency) || 0), 0);

@@ -172,7 +172,7 @@ export function createService(deps) {
         duplicateOf: r.duplicates.filter((m) => m.strength >= 2).map((m) => m.issueKey),
         split: r.split,
         overCap: r.checks.some((c) => c.id === 'hard-limit' && c.status === 'fail'),
-        problems: r.checks.filter((c) => c.status === 'fail' || c.status === 'warn').map((c) => c.message),
+        problems: problemsOf(r.checks),
         escalation: r.checks.find((c) => c.id === 'escalation')?.message || null,
       };
     });
@@ -196,7 +196,7 @@ export function createService(deps) {
         category: r.request.category,
         verdict: r.verdictLabel,
         approver: r.verdict === VERDICT.READY || r.verdict === VERDICT.ESCALATE ? r.approver : null,
-        problems: r.checks.filter((c) => c.status === 'fail' || c.status === 'warn').map((c) => c.message),
+        problems: problemsOf(r.checks),
       };
     });
     const order = { 'Outside policy': 0, 'Missing information': 1, 'Needs senior approval': 2, 'Ready for approval': 3 };
@@ -236,6 +236,12 @@ export function evidenceFor(result, policy) {
 }
 
 /** Converts to the policy currency (USD in the sample) with the policy's own rate table. */
+/** Findings that need a person, the ones that block first. */
+export function problemsOf(checks) {
+  const rank = { fail: 0, warn: 1 };
+  return checks.filter((c) => c.status in rank).sort((a, b) => rank[a.status] - rank[b.status]).map((c) => c.message);
+}
+
 export function toUsd(amount, currency, rates = {}) {
   if (amount == null) return null;
   if (!currency || currency === 'USD') return amount;

@@ -67,7 +67,7 @@ test('split purchases add up in the policy currency', () => {
 test('a yearly allowance counts the requester\'s earlier requests in that category', () => {
   const t = (key, amount, created, reporter = alice) => ({
     issueKey: key, amount, currency: 'USD', category: { key: 'training', label: 'Training' }, justification: 'course for the role',
-    kind: 'reimbursement', hasReceipt: true, receiptFiles: ['r.pdf'], created, reporter, vendor: `V${key}`,
+    kind: 'reimbursement', hasReceipt: true, receiptFiles: ['r.pdf'], created, reporter, vendor: `V${key}`, summary: `Online course ${key}`,
   });
   assert.ok(index.annualCaps.training, 'the sample policy says Training is covered up to USD 2,000 per year');
   const others = [t('F-1', 900, '2026-03-01T00:00:00Z'), t('F-2', 800, '2026-06-01T00:00:00Z'), t('F-9', 1500, '2026-06-01T00:00:00Z', bob)];
@@ -80,6 +80,18 @@ test('a yearly allowance counts the requester\'s earlier requests in that catego
   assert.equal(r.verdict, 'escalate');
   const fine = evaluateRequest(t('F-4', 450, '2026-12-01T00:00:00Z', bob), index, retriever, { others });
   assert.equal(fine.checks.find((x) => x.id === 'annual-allowance').status, 'pass', 'Bob: 1,500 + 450 = 1,950, under 2,000');
+});
+
+test('a yearly allowance only covers what its clause names', () => {
+  const hw = (key, amount, summary, created) => ({
+    issueKey: key, amount, currency: 'USD', category: { key: 'hardware', label: 'Hardware' }, justification: 'for work', summary,
+    kind: 'reimbursement', hasReceipt: true, receiptFiles: ['r.pdf'], created, reporter: alice, vendor: `V${key}`,
+  });
+  const others = [hw('H-1', 420, 'Second monitor', '2026-12-01T00:00:00Z')];
+  const work = evaluateRequest(hw('H-2', 380, 'Monitor dock and arm', '2026-12-02T00:00:00Z'), index, retriever, { others });
+  assert.equal(work.checks.find((x) => x.id === 'annual-allowance'), undefined, 'the home-office allowance does not cover work monitors');
+  const home = evaluateRequest(hw('H-3', 300, 'Home office chair', '2026-12-02T00:00:00Z'), index, retriever, { others: [hw('H-0', 350, 'Home office desk', '2026-11-01T00:00:00Z')] });
+  assert.equal(home.checks.find((x) => x.id === 'annual-allowance').status, 'warn');
 });
 
 test('a blocked request goes to whoever the policy says approves exceptions', () => {

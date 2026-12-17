@@ -206,11 +206,41 @@ export function findAnnualCaps(chunks, matrix) {
         const amount = parseMoney(m[1]);
         if (amount == null || out[row.key]) continue;
         const sentence = (c.text.split(/(?<=\.)\s+/).find((x) => x.includes(m[0])) || m[0]).trim();
-        out[row.key] = { amount, sentence, pageTitle: c.pageTitle, heading: c.heading, url: c.url };
+        out[row.key] = { amount, sentence, appliesTo: allowanceSubjects(sentence), pageTitle: c.pageTitle, heading: c.heading, url: c.url };
       }
     }
   }
   return out;
+}
+
+const GENERIC = new Set(['equipment', 'item', 'items', 'expense', 'expenses', 'cost', 'costs', 'spend', 'purchase', 'purchases', 'the', 'a', 'an', 'all', 'any', 'and', 'or', 'of', 'for', 'relevant', 'employee', 'employees']);
+
+/**
+ * What a yearly allowance covers, from the start of its sentence: "Home office equipment is
+ * reimbursed up to..." covers home office items only; "Courses, certifications and conference
+ * tickets ... are covered up to..." covers each of those. Each entry is a list of words that must
+ * all appear in a request for the allowance to apply to it.
+ */
+export function allowanceSubjects(sentence) {
+  const subject = String(sentence).split(/\b(?:is|are|may|will|can)\b/i)[0];
+  return subject
+    .split(/,|\band\b|\bor\b/i)
+    .map((item) =>
+      item
+        .toLowerCase()
+        .replace(/[^a-z\s-]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length > 2 && !GENERIC.has(w) && !/^(relevant|employee|role)/.test(w))
+        .map((w) => w.replace(/(ies)$/, 'y').replace(/s$/, ''))
+    )
+    .filter((words) => words.length && words.length <= 3);
+}
+
+/** True when a yearly allowance's subject is named in the request text. */
+export function allowanceApplies(cap, text) {
+  if (!cap?.appliesTo?.length) return true;
+  const t = String(text || '').toLowerCase();
+  return cap.appliesTo.some((words) => words.every((w) => t.includes(w)));
 }
 
 /** Who approves exceptions to a cap, as the policy names them ("a written exception approved by the Finance Controller"). */

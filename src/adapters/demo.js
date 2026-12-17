@@ -21,12 +21,18 @@ const conf = (path, init = {}) =>
 
 const DEMO_SPACE = { key: 'LLFIN', name: 'LedgerLens Finance Policy' };
 
-// The demo writes only into its own space, never into a space the site already uses.
-async function findOrMakeSpace() {
-  const list = await ok(await conf(route`/wiki/api/v2/spaces?keys=${DEMO_SPACE.key}&limit=1`), 'Looking for the demo space');
-  const have = (list?.results || [])[0];
-  if (have) return have;
-  return ok(await conf(route`/wiki/api/v2/spaces`, { method: 'POST', body: JSON.stringify({ key: DEMO_SPACE.key, name: DEMO_SPACE.name }) }), 'Creating the demo space');
+// The demo writes into its own space. If the app may not create spaces on this site, it falls
+// back to a space named for the project or for finance, never to an arbitrary space.
+async function findOrMakeSpace(projectKey) {
+  const own = await conf(route`/wiki/rest/api/space/${DEMO_SPACE.key}`);
+  if (own.ok) return own.json();
+  const made = await conf(route`/wiki/rest/api/space`, { method: 'POST', body: JSON.stringify({ key: DEMO_SPACE.key, name: DEMO_SPACE.name }) });
+  if (made.ok) return made.json();
+  const why = `${made.status} ${(await made.text().catch(() => '')).slice(0, 120)}`;
+  const list = await ok(await conf(route`/wiki/api/v2/spaces?type=global&limit=100`), 'Listing Confluence spaces');
+  const pick = (list?.results || []).find((x) => x.key === projectKey) || (list?.results || []).find((x) => /financ/i.test(x.name));
+  if (pick) return pick;
+  throw new Error(`LedgerLens couldn't create its "${DEMO_SPACE.name}" Confluence space (${why}). Create a space with the key ${DEMO_SPACE.key}, then press Set up the demo again.`);
 }
 
 /** True when the app can reach Confluence on this site. */
@@ -40,13 +46,13 @@ export async function confluenceReachable() {
 }
 
 /** Writes the sample policy pages, unless pages with the policy label already exist. */
-export async function ensurePolicyPages() {
+export async function ensurePolicyPages(projectKey) {
   const label = policyLabel();
   // Without Confluence the app still works, on its built-in sample policy.
   if (!(await confluenceReachable())) return { created: 0, existing: 0, confluence: false };
   const found = await ok(await conf(route`/wiki/rest/api/search?cql=${`type = page AND label = "${label}"`}&limit=5`), 'Searching for policy pages').catch(() => null);
   if (found?.results?.length) return { created: 0, existing: found.results.length };
-  const space = await findOrMakeSpace();
+  const space = await findOrMakeSpace(projectKey);
   let created = 0;
   const pages = [];
   for (const p of DEFAULT_POLICY_PAGES) {

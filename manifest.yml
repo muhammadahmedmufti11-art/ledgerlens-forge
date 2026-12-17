@@ -235,6 +235,8 @@ permissions:
     - read:confluence-content.summary
     - read:space:confluence
     - write:space:confluence
+    - read:space-details:confluence
+    - write:space.permission:confluence
     - write:page:confluence
     - write:label:confluence
     - storage:app

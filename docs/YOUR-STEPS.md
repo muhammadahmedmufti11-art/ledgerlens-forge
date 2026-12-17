@@ -16,7 +16,13 @@ Follow `docs/DEMO-VIDEO-SCRIPT.md` scene by scene. Upload it to YouTube as **Pub
 In Claude.ai, add a custom connector for Atlassian's Remote MCP server and sign in to the demo site. The consent screen that asks you to **Accept** is yours to press. Then ask it: "Use LedgerLens to check SPEND-4 against the finance policy." If you skip this, the Rovo Studio scene in the script still shows the MCP tools.
 
 ## 4. Judges' install link
-The production build is deployed from GitHub (Deploy and install, environment production, install unticked). In developer.atlassian.com > Console > LedgerLens > **Distribution**, press **Edit**, choose **Sharing** (not "Sharing within organization"), tick **Jira** and **Confluence**, save, and copy the installation link. If that page asks you to agree to terms, that click is yours.
+The production build is already deployed. In developer.atlassian.com > Console > LedgerLens > **Distribution**, press **Edit** and choose **Sharing with anyone** (not "Sharing within organization"). The form then needs:
+- **Company/Department:** your name, or "Independent developer".
+- **Customer support contact:** an email or web address where judges can reach you.
+- **Privacy policy** (required) and **Terms of service** (optional): public addresses of the pages in `docs/legal/`.
+- **Does your app store personal data?** Yes. It keeps Atlassian account IDs (who reviewed a request, mapped approvers) in Forge storage for longer than 24 hours.
+
+Saving that form is a declaration to Atlassian, so it's yours to press. Then tick **Jira** and **Confluence** if asked, and copy the installation link.
 
 ## 5. Submit on Devpost
 1. Open https://codegeist2026.devpost.com/ and start a submission.

@@ -4,7 +4,8 @@
 // for the Spend Control page. Dependencies are injected so the flow runs in tests.
 
 import { approverFor } from './rules.js';
-export const DEFAULT_PROJECTS = ['FIN'];
+// Off everywhere until a project admin turns it on (or runs the demo setup).
+export const DEFAULT_PROJECTS = [];
 
 export function autopilotProjects(settings, envList) {
   if (settings && Array.isArray(settings.projects)) return settings.projects;

@@ -78,7 +78,8 @@ test('jira adapter uses the new JQL search endpoint and label updates', async ()
   calls.length = 0;
   await jira.recentProjectIssues('FIN', 90);
   await jira.setVerdictLabel('FIN-1', 'lens-ready', ['lens-blocked']);
-  const [search, label] = calls;
+  const [fieldList, search, label] = calls;
+  assert.equal(fieldList[1], '/rest/api/3/field'); // looked up once, to find Amount / Category / Vendor fields
   assert.equal(search[1], '/rest/api/3/search/jql');
   assert.match(search[3], /project = \\"FIN\\" AND created >= -90d/);
   assert.equal(label[2], 'PUT');

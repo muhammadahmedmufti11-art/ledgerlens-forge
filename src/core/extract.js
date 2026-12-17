@@ -107,7 +107,9 @@ function purposeFromProse(text) {
 export function extractRequest(issue, matrix = []) {
   const f = issue.fields || {};
   const description = typeof f.description === 'string' ? f.description : adfToText(f.description);
-  const text = `${f.summary || ''}\n${description}`;
+  // Form fields (Amount, Category, Vendor...) come first, so they win over the description.
+  const structured = issue.structured || { text: '', used: [] };
+  const text = `${f.summary || ''}\n${structured.text ? `${structured.text}\n` : ''}${description}`;
   const attachments = (f.attachment || []).map((a) => ({ filename: a.filename, mimeType: a.mimeType, size: a.size }));
   const receiptFiles = attachments.filter((a) => /receipt|invoice|bill|\.pdf$|image\//i.test(`${a.filename} ${a.mimeType}`));
   const justification = field(text, ['business purpose', 'purpose', 'justification', 'reason', 'business reason', 'why']) || purposeFromProse(text);
@@ -129,10 +131,12 @@ export function extractRequest(issue, matrix = []) {
     vendor: vendor(text),
     expenseDate: date(text),
     costCenter: field(text, ['cost cent(?:er|re)', 'department', 'budget code', 'gl code']),
+    // A longer description usually explains the spend; the check marks this for the approver to confirm.
     justification: justification || (description.trim().split(/\s+/).length >= 12 ? '(described in request)' : ''),
     hasReceipt: receiptFiles.length > 0 || /receipt attached|invoice attached/i.test(text),
     receiptFiles: receiptFiles.map((a) => a.filename),
     labels: f.labels || [],
+    fieldsUsed: structured.used,
     text,
   };
 }

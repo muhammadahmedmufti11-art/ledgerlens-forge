@@ -18,10 +18,13 @@ function daysBetween(a, b) {
 /**
  * @param {object} req extracted request (extract.js)
  * @param {object[]} others extracted requests from the same project
- * @param {{windowDays?:number, limit?:number|null}} opts limit = the approval limit to test split purchasing against
+ * @param {{windowDays?:number, limit?:number|null, toBase?:Function}} opts limit = the approval limit to test
+ *   split purchasing against, in the policy currency; toBase(amount, currency) converts to that currency
  */
-export function findDuplicates(req, others, { windowDays = 60, limit = null } = {}) {
+export function findDuplicates(req, others, { windowDays = 60, limit = null, toBase = (a) => a } = {}) {
   const v = norm(req.vendor);
+  const base = (r) => (r.amount == null ? null : toBase(r.amount, r.currency));
+  const sameRequester = (a, b) => a.reporter?.accountId && b.reporter?.accountId && a.reporter.accountId === b.reporter.accountId;
   const when = req.expenseDate || req.created;
   const matches = [];
   for (const o of others) {
@@ -29,7 +32,9 @@ export function findDuplicates(req, others, { windowDays = 60, limit = null } = 
     // Only earlier requests count: the later submission is the one to question.
     if (req.created && o.created && Date.parse(o.created) > Date.parse(req.created)) continue;
     const sameVendor = v && norm(o.vendor) === v;
-    const sameAmount = req.amount != null && o.amount != null && Math.abs(req.amount - o.amount) <= Math.max(0.01, req.amount * 0.01);
+    // Amounts only match in the same currency: 500 GBP and 500 USD are different claims.
+    const sameCurrency = (req.currency || 'USD') === (o.currency || 'USD');
+    const sameAmount = sameCurrency && req.amount != null && o.amount != null && Math.abs(req.amount - o.amount) <= Math.max(0.01, req.amount * 0.01);
     const gap = daysBetween(when, o.expenseDate || o.created);
     if (gap > windowDays) continue;
     let reason = '';
@@ -37,27 +42,30 @@ export function findDuplicates(req, others, { windowDays = 60, limit = null } = 
     if (sameVendor && sameAmount) {
       reason = 'same vendor and amount';
       strength = gap <= 7 ? 3 : 2;
-    } else if (sameAmount && o.expenseDate && o.expenseDate === req.expenseDate) {
-      reason = 'same amount on the same date';
+    } else if (sameAmount && o.expenseDate && o.expenseDate === req.expenseDate && sameRequester(req, o)) {
+      // Two people spending the same round amount on one day is common, so this needs the same requester.
+      reason = 'same requester, amount and date';
       strength = 2;
-    } else if (sameVendor && req.reporter && o.reporter && req.reporter.accountId === o.reporter.accountId) {
+    } else if (sameVendor && sameRequester(req, o)) {
       reason = 'same requester and vendor';
       strength = 1;
     }
-    if (strength) matches.push({ issueKey: o.issueKey, summary: o.summary, amount: o.amount, currency: o.currency, vendor: o.vendor, date: o.expenseDate || o.created?.slice(0, 10), reason, strength, daysApart: Math.round(gap) });
+    if (strength) matches.push({ issueKey: o.issueKey, summary: o.summary, amount: o.amount, currency: o.currency, baseAmount: base(o), vendor: o.vendor, date: o.expenseDate || o.created?.slice(0, 10), reason, strength, daysApart: Math.round(gap) });
   }
   matches.sort((a, b) => b.strength - a.strength || a.daysApart - b.daysApart);
 
   // Split purchasing: same requester + vendor, each under the limit, together over it.
   let split = null;
-  if (!matches.some((m) => m.strength >= 2) && limit != null && Number.isFinite(limit) && req.amount != null && req.amount <= limit) {
+  const own = base(req);
+  if (!matches.some((m) => m.strength >= 2) && limit != null && Number.isFinite(limit) && own != null && own <= limit) {
     // Exact duplicates are reported separately. A resubmission of the same item (same amount)
     // is counted once, so the split total is not inflated by a duplicate.
     const related = [];
     for (const m of matches.filter((x) => x.strength === 1).sort((a, b) => b.daysApart - a.daysApart)) {
-      if (!related.some((r) => r.amount != null && m.amount != null && Math.abs(r.amount - m.amount) <= Math.max(0.01, m.amount * 0.01))) related.push(m);
+      if (!related.some((r) => r.baseAmount != null && m.baseAmount != null && Math.abs(r.baseAmount - m.baseAmount) <= Math.max(0.01, m.baseAmount * 0.01))) related.push(m);
     }
-    const total = related.reduce((s, m) => s + (m.amount || 0), req.amount);
+    // Totals are in the policy currency, so a GBP and a USD request add up correctly.
+    const total = Math.round(related.reduce((s, m) => s + (m.baseAmount || 0), own) * 100) / 100;
     if (related.length && total > limit) split = { total, limit, issues: related.map((m) => m.issueKey) };
   }
   return { matches, split };

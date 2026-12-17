@@ -38,10 +38,11 @@ export function chunkPolicyPage(page) {
   return chunks;
 }
 
-// Confluence heading anchors are the heading text with spaces removed. If a site uses a
-// different anchor style the link still opens the right page.
-function anchorFor(heading) {
-  return encodeURIComponent(String(heading).replace(/\s+/g, ''));
+// Confluence Cloud heading anchors are the heading text with spaces turned into hyphens
+// ("Training and conferences" -> #Training-and-conferences). If a site uses another style,
+// the link still opens the right page.
+export function anchorFor(heading) {
+  return encodeURIComponent(String(heading).trim().replace(/\s+/g, '-'));
 }
 
 const MONEY = /(?:(USD|EUR|GBP|PKR|\$|€|£)\s*)?(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(k|K)?(?:\s*(USD|EUR|GBP|PKR))?/;
@@ -136,6 +137,8 @@ export function buildPolicyIndex(pages) {
     escalations: parseEscalations(clean),
     rates: parseExchangeRates(clean),
     conflicts: findPolicyConflicts(chunks, matrix),
+    annualCaps: findAnnualCaps(chunks, matrix),
+    exceptionApprover: findExceptionApprover(chunks),
   };
 }
 
@@ -172,6 +175,7 @@ export function findPolicyConflicts(chunks, matrix) {
           category: row.category,
           key: row.key,
           proseAmount: amount,
+          proseUnit: unit.trim(),
           matrixAmount: row.hardLimit ?? row.autoApproveUpTo,
           matrixField: row.hardLimit != null ? 'maximum' : 'line-manager limit',
           prose: { pageTitle: c.pageTitle, heading: c.heading, url: c.url, sentence },
@@ -181,6 +185,41 @@ export function findPolicyConflicts(chunks, matrix) {
     }
   }
   return out;
+}
+
+/**
+ * Yearly allowances stated in prose for a matrix category ("covered up to USD 2,000 per year").
+ * A per-request cap can't see these, so they are checked against the requester's year to date.
+ * @returns {Record<string, {amount:number, sentence:string, pageTitle:string, heading:string, url:string}>}
+ */
+export function findAnnualCaps(chunks, matrix) {
+  const out = {};
+  for (const row of matrix || []) {
+    const word = row.category.toLowerCase().replace(/s$/, '');
+    for (const c of chunks) {
+      if (!c.heading.toLowerCase().includes(word)) continue;
+      CAP_PHRASE.lastIndex = 0;
+      let m;
+      while ((m = CAP_PHRASE.exec(c.text))) {
+        const unit = (m[2] || '').toLowerCase();
+        if (!/per (year|annum)/.test(unit) || /per (recipient|person|head)/.test(unit)) continue;
+        const amount = parseMoney(m[1]);
+        if (amount == null || out[row.key]) continue;
+        const sentence = (c.text.split(/(?<=\.)\s+/).find((x) => x.includes(m[0])) || m[0]).trim();
+        out[row.key] = { amount, sentence, pageTitle: c.pageTitle, heading: c.heading, url: c.url };
+      }
+    }
+  }
+  return out;
+}
+
+/** Who approves exceptions to a cap, as the policy names them ("a written exception approved by the Finance Controller"). */
+export function findExceptionApprover(chunks) {
+  for (const c of chunks || []) {
+    const m = c.text.match(/exception[^.]{0,60}?approved by (?:the )?([A-Z][A-Za-z&/ ]{2,40}?)(?=[.,;(]|\s+(?:before|within|in writing)\b|$)/);
+    if (m) return { role: m[1].trim(), pageTitle: c.pageTitle, heading: c.heading, url: c.url, sentence: m[0] };
+  }
+  return null;
 }
 
 /**

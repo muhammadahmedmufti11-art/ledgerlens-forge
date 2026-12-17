@@ -146,7 +146,7 @@ function PolicyConflicts({ conflicts }) {
         {conflicts.map((k) => (
           <Text key={`${k.key}-${k.proseAmount}`}>
             {k.prose.url ? <Link href={k.prose.url}>{`${k.prose.pageTitle} › ${k.prose.heading}`}</Link> : `${k.prose.pageTitle} › ${k.prose.heading}`}
-            {` says ${usd(k.proseAmount)} for ${k.category}. The ${k.matrix.pageTitle} ${k.matrixField} is ${usd(k.matrixAmount)}.`}
+            {` says ${usd(k.proseAmount)}${k.proseUnit ? ` ${k.proseUnit}` : ''} for ${k.category}. The ${k.matrix.pageTitle} ${k.matrixField} is ${usd(k.matrixAmount)}.`}
           </Text>
         ))}
         <Text>LedgerLens follows the matrix and flags requests that fall between the two figures. Update one page so they agree.</Text>
@@ -169,7 +169,11 @@ function DemoSetup({ projectKey, onDone }) {
     setStep('Writing the finance policy to Confluence…');
     const pol = await invoke('setupDemo', { stage: 'policy' });
     if (!pol.ok) return fail(pol.error);
-    const where = pol.policy?.created ? `Policy pages created in the ${pol.policy.spaceName} space. ` : 'Using the policy pages you already have. ';
+    const where = pol.policy?.confluence === false
+      ? 'Confluence is not on this site, so the built-in sample policy is in use. '
+      : pol.policy?.created
+        ? `Policy pages created in the ${pol.policy.spaceName} space. `
+        : 'Using the policy pages you already have. ';
     let raised = 0;
     for (let i = 0; i < 10; i++) {
       setStep(`${where}Raising sample requests (${raised} so far)…`);

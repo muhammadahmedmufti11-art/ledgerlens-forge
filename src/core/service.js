@@ -12,14 +12,22 @@ export const VERDICT_LABELS = {
 };
 
 /** Fill gaps in a parsed request from facts saved at its last review. */
-export function withKnownFacts(req, rec) {
+export function withKnownFacts(req, rec, matrix = []) {
   if (!rec) return req;
   const out = { ...req };
   if (out.amount == null && typeof rec.amount === 'number' && rec.amount > 0) {
     out.amount = rec.amount;
     out.currency = rec.currency || 'USD';
   }
-  if (!out.category && rec.category?.key) out.category = rec.category;
+  if (!out.category && rec.category) {
+    // Records keep the category's name ("Meals"); older ones kept the whole object.
+    if (rec.category.key) out.category = rec.category;
+    else {
+      const name = String(rec.category).toLowerCase();
+      const row = (matrix || []).find((r) => r.category.toLowerCase() === name);
+      if (row) out.category = { key: row.key, label: row.category, how: 'inferred' };
+    }
+  }
   return out;
 }
 
@@ -66,7 +74,7 @@ export function createService(deps) {
     const policy = await loadPolicy({ fresh });
     const issue = await jira.getIssue(issueKey);
     // A re-check reuses the facts read at the first review, so only the policy can change the verdict.
-    let req = withKnownFacts(extractRequest(issue, policy.index.matrix), known);
+    let req = withKnownFacts(extractRequest(issue, policy.index.matrix), known, policy.index.matrix);
     req = await enrich(req, issue, policy.index);
     const projectKey = issue.fields?.project?.key || issueKey.split('-')[0];
     let others = [];
@@ -144,7 +152,7 @@ export function createService(deps) {
     const known = given || (await knownFacts(projectKey));
     // Facts the LLM read when the request was first reviewed (a loosely written amount,
     // like "about eleven hundred pounds") are reused, so Spend Control and the review agree.
-    const all = issues.map((i) => withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key]));
+    const all = issues.map((i) => withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key], policy.index.matrix));
     const results = issues.map((issue, n) => {
       const r = evaluateRequest(all[n], policy.index, policy.retriever, { others: all });
       return {
@@ -176,9 +184,9 @@ export function createService(deps) {
     const policy = await loadPolicy();
     const issues = await jira.openProjectIssues(projectKey, max);
     const known = await knownFacts(projectKey);
-    const all = (await jira.recentProjectIssues(projectKey, 60).catch(() => issues)).map((i) => withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key]));
+    const all = (await jira.recentProjectIssues(projectKey, 60).catch(() => issues)).map((i) => withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key], policy.index.matrix));
     const rows = issues.map((i) => {
-      const req = withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key]);
+      const req = withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key], policy.index.matrix);
       const r = evaluateRequest(req, policy.index, policy.retriever, { others: all });
       return {
         issueKey: i.key,

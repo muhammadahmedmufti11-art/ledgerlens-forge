@@ -3,6 +3,7 @@
 // Comments, labels, properties and issue links are always written as the app, so the author
 // shows as LedgerLens.
 import api, { route } from '@forge/api';
+import { matchFieldRoles, structuredText } from '../core/fields.js';
 
 const FIELDS = ['summary', 'description', 'attachment', 'reporter', 'created', 'labels', 'project', 'status', 'assignee'];
 
@@ -19,22 +20,43 @@ async function json(res, what) {
   return text ? JSON.parse(text) : null;
 }
 
+// Custom fields named Amount, Currency, Category, Vendor... (see core/fields.js), looked up once
+// per warm function and reused for ten minutes.
+let roleCache = null;
+async function fieldRoles() {
+  if (roleCache && Date.now() - roleCache.at < 10 * 60 * 1000) return roleCache.roles;
+  let roles = [];
+  try {
+    const res = await api.asApp().requestJira(route`/rest/api/3/field`, { headers: { Accept: 'application/json' } });
+    if (res.ok) roles = matchFieldRoles(await res.json());
+  } catch (e) {
+    console.warn('Field list unavailable:', e.message);
+  }
+  roleCache = { at: Date.now(), roles };
+  return roles;
+}
+
+const withStructured = (issue, roles) => (issue ? { ...issue, structured: structuredText(issue.fields, roles) } : issue);
+
 function makeJira(reader) {
   const getIssue = async (issueKey) => {
-    const res = await reader().requestJira(route`/rest/api/3/issue/${issueKey}?fields=${FIELDS.join(',')}`, {
+    const roles = await fieldRoles();
+    const fields = [...FIELDS, ...roles.map((r) => r.id)];
+    const res = await reader().requestJira(route`/rest/api/3/issue/${issueKey}?fields=${fields.join(',')}`, {
       headers: { Accept: 'application/json' },
     });
-    return json(res, `Reading ${issueKey}`);
+    return withStructured(await json(res, `Reading ${issueKey}`), roles);
   };
 
   const search = async (jql, max, what) => {
+    const roles = await fieldRoles();
     const res = await reader().requestJira(route`/rest/api/3/search/jql`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jql, fields: FIELDS, maxResults: max }),
+      body: JSON.stringify({ jql, fields: [...FIELDS, ...roles.map((r) => r.id)], maxResults: max }),
     });
     const data = await json(res, what);
-    return data?.issues || [];
+    return (data?.issues || []).map((i) => withStructured(i, roles));
   };
 
   /** Recent issues in a project, for duplicate and split-purchase checks and Spend Control. */

@@ -25,7 +25,7 @@ const get = async (r) => {
 };
 
 // Search is fastest, but Confluence indexes new pages with a delay (on a new site it can be
-// hours). So when search finds nothing, look the label up directly and list its pages.
+// hours). So the label is also looked up directly and its pages listed.
 async function pageIdsByLabel(name) {
   let cursor = null;
   for (let i = 0; i < 20; i++) {
@@ -46,8 +46,10 @@ async function fetchPolicyPages() {
   const cql = `type = page AND label = "${policyLabel()}"`;
   const data = await get(route`/wiki/rest/api/search?cql=${cql}&limit=25`);
   let base = data._links?.base || '';
-  let ids = (data.results || []).map((r) => r.content?.id).filter(Boolean);
-  if (!ids.length) ids = await pageIdsByLabel(policyLabel()).catch(() => []);
+  // Search can lag behind for hours on a new page, so the label's own page list is always added.
+  const found = (data.results || []).map((r) => r.content?.id).filter(Boolean);
+  const labelled = await pageIdsByLabel(policyLabel()).catch(() => []);
+  const ids = [...new Set([...found, ...labelled].map(String))];
   const pages = await Promise.all(
     ids.map(async (id) => {
       const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${id}?body-format=storage`, {

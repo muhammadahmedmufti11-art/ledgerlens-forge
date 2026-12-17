@@ -50,6 +50,8 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
   const row = cat ? index.matrix.find((r) => r.key === cat.key) || index.matrix.find((r) => r.key.includes(cat.key) || cat.key.includes(r.key)) : null;
   const catWord = row ? row.category : cat?.label || 'expense';
 
+  if (req.fieldsUsed?.length) add('fields', 'info', `Read from the request's fields: ${req.fieldsUsed.join(', ')}.`);
+
   // 1. Facts present?
   if (req.amount == null) add('amount', 'fail', 'No amount found in the request. Ask the requester for the total, with currency.', 'amount total currency submit request');
   else add('amount', 'pass', `Amount found: ${fmt(req.amount, req.currency)}.`);
@@ -58,11 +60,18 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
   else add('category', 'pass', `Category: ${row.category}${cat.how === 'inferred' ? ' (inferred from the request text)' : ''}.`);
 
   if (!req.justification) add('justification', 'fail', 'No business purpose given.', 'business purpose justification required');
-  else add('justification', 'pass', 'Business purpose is given.');
+  else if (req.justification === '(described in request)') add('justification', 'info', 'No business purpose field, so the approver should confirm the purpose from the description.', 'business purpose justification required');
+  else add('justification', 'pass', `Business purpose: ${req.justification}.`);
 
   // 2. Limits from the matrix (written in the policy's currency, USD in the sample).
   // A foreign-currency request is converted with the policy's own exchange-rate table.
   const policyCurrency = opts.policyCurrency || 'USD';
+  const toBase = (a, c) => {
+    if (a == null) return null;
+    if (!c || c === policyCurrency) return a;
+    const r = (index.rates || {})[c];
+    return r ? Math.round(a * r * 100) / 100 : a;
+  };
   let amt = req.amount;
   let cur = req.currency;
   if (req.amount != null && req.currency && req.currency !== policyCurrency) {
@@ -115,7 +124,7 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
         checks.push({
           id: 'policy-conflict',
           status: 'warn',
-          message: `The policy pages disagree here. ${k.prose.pageTitle} says ${fmt(k.proseAmount, cur)} for ${row.category}, but the ${k.matrix.pageTitle} ${k.matrixField} is ${fmt(k.matrixAmount, cur)}. LedgerLens used the matrix, and this request falls between the two, so the approver should confirm which applies.`,
+          message: `The policy pages disagree here. ${k.prose.pageTitle} says ${fmt(k.proseAmount, cur)}${k.proseUnit ? ` ${k.proseUnit}` : ''} for ${row.category}, but the ${k.matrix.pageTitle} ${k.matrixField} is ${fmt(k.matrixAmount, cur)}. LedgerLens used the matrix, and this request falls between the two, so the approver should confirm which applies.`,
           citations: [
             { ref: '[1]', page: k.prose.pageTitle, section: k.prose.heading, url: k.prose.url, excerpt: k.prose.sentence, score: null },
             matrixCite(row),
@@ -124,12 +133,31 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
         if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;
       }
     }
+    // A yearly allowance in the prose ("up to USD 2,000 per year") counts this requester's year so far.
+    const yearly = (index.annualCaps || {})[row.key];
+    if (yearly && req.reporter?.accountId) {
+      const year = String(req.created || req.expenseDate || '').slice(0, 4);
+      const earlier = (opts.others || []).filter(
+        (o) =>
+          o && o.issueKey !== req.issueKey && o.reporter?.accountId === req.reporter.accountId && o.category?.key === row.key &&
+          String(o.created || o.expenseDate || '').slice(0, 4) === year && (!req.created || !o.created || Date.parse(o.created) <= Date.parse(req.created))
+      );
+      const spent = earlier.reduce((s, o) => s + (toBase(o.amount, o.currency) || 0), 0);
+      const total = Math.round((spent + amt) * 100) / 100;
+      const cite = { ref: '[1]', page: yearly.pageTitle, section: yearly.heading, url: yearly.url, excerpt: yearly.sentence, score: null };
+      if (earlier.length && total > yearly.amount) {
+        checks.push({ id: 'annual-allowance', status: 'warn', message: `With ${earlier.map((o) => o.issueKey).join(', ')} this requester's ${row.category} spend this year comes to ${fmt(total, cur)}, over the ${fmt(yearly.amount, cur)} yearly allowance.`, citations: [cite] });
+        if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;
+      } else if (earlier.length) {
+        checks.push({ id: 'annual-allowance', status: 'pass', message: `${fmt(total, cur)} of the ${fmt(yearly.amount, cur)} yearly ${row.category} allowance used, including this request.`, citations: [cite] });
+      }
+    }
     if (row.notes) add('notes', 'info', `Policy note for ${row.category}: ${row.notes}`);
   }
 
   // 3. Duplicates and split purchases.
   const limit = row?.autoApproveUpTo ?? null;
-  const dup = findDuplicates(req, opts.others || [], { windowDays: opts.windowDays || 60, limit });
+  const dup = findDuplicates(req, opts.others || [], { windowDays: opts.windowDays || 60, limit, toBase });
   const strong = dup.matches.filter((m) => m.strength >= 2);
   if (strong.length) {
     add('duplicate', 'fail', `Possible duplicate of ${strong.map((m) => `${m.issueKey} (${m.reason}, ${apart(m.daysApart)})`).join(', ')}.`, 'duplicate claim submitted twice');
@@ -140,7 +168,7 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
     add('duplicate', 'pass', `No duplicate requests found in the last ${opts.windowDays || 60} days.`);
   }
   if (dup.split) {
-    add('split', 'warn', `Together with ${dup.split.issues.join(', ')} this comes to ${fmt(dup.split.total, req.currency)}, over the ${fmt(dup.split.limit, req.currency)} limit. This may be a split purchase.`, 'splitting one purchase into several smaller requests to stay under an approval limit');
+    add('split', 'warn', `Together with ${dup.split.issues.join(', ')} this comes to ${fmt(dup.split.total, policyCurrency)}, over the ${fmt(dup.split.limit, policyCurrency)} limit. This may be a split purchase.`, 'splitting one purchase into several smaller requests to stay under an approval limit');
     if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;
     // Treated as one purchase, the total is over the line-manager limit, so the senior approver signs.
     if (row?.approver && approver === 'Line manager') approver = row.approver;
@@ -153,7 +181,8 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
     issueKey: req.issueKey,
     verdict,
     verdictLabel: LABEL[verdict],
-    approver: verdict === VERDICT.BLOCKED ? 'Finance Controller' : approver,
+    // Who clears a blocked request is whoever the policy says approves exceptions.
+    approver: verdict === VERDICT.BLOCKED ? index.exceptionApprover?.role || 'Finance Controller' : approver,
     request: {
       kind: req.kind,
       amount: req.amount,

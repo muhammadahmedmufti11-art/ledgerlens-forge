@@ -19,20 +19,34 @@ async function ok(res, what) {
 const conf = (path, init = {}) =>
   api.asApp().requestConfluence(path, { ...init, headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(init.headers || {}) } });
 
-async function findOrMakeSpace(projectKey) {
-  const list = await ok(await conf(route`/wiki/api/v2/spaces?type=global&limit=50`), 'Listing Confluence spaces');
-  const spaces = list?.results || [];
-  const pick = spaces.find((s) => s.key === projectKey) || spaces.find((s) => /financ/i.test(s.name)) || spaces[0];
-  if (pick) return pick;
-  return ok(await conf(route`/wiki/api/v2/spaces`, { method: 'POST', body: JSON.stringify({ key: 'LLFIN', name: 'Finance policy' }) }), 'Creating a Confluence space');
+const DEMO_SPACE = { key: 'LLFIN', name: 'LedgerLens Finance Policy' };
+
+// The demo writes only into its own space, never into a space the site already uses.
+async function findOrMakeSpace() {
+  const list = await ok(await conf(route`/wiki/api/v2/spaces?keys=${DEMO_SPACE.key}&limit=1`), 'Looking for the demo space');
+  const have = (list?.results || [])[0];
+  if (have) return have;
+  return ok(await conf(route`/wiki/api/v2/spaces`, { method: 'POST', body: JSON.stringify({ key: DEMO_SPACE.key, name: DEMO_SPACE.name }) }), 'Creating the demo space');
+}
+
+/** True when the app can reach Confluence on this site. */
+export async function confluenceReachable() {
+  try {
+    const res = await conf(route`/wiki/api/v2/spaces?limit=1`);
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** Writes the sample policy pages, unless pages with the policy label already exist. */
-export async function ensurePolicyPages(projectKey) {
+export async function ensurePolicyPages() {
   const label = policyLabel();
+  // Without Confluence the app still works, on its built-in sample policy.
+  if (!(await confluenceReachable())) return { created: 0, existing: 0, confluence: false };
   const found = await ok(await conf(route`/wiki/rest/api/search?cql=${`type = page AND label = "${label}"`}&limit=5`), 'Searching for policy pages').catch(() => null);
   if (found?.results?.length) return { created: 0, existing: found.results.length };
-  const space = await findOrMakeSpace(projectKey);
+  const space = await findOrMakeSpace();
   let created = 0;
   const pages = [];
   for (const p of DEFAULT_POLICY_PAGES) {

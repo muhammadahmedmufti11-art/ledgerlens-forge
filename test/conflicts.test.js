@@ -33,7 +33,7 @@ test('a request in the gap gets a cited warning; one outside the gap does not', 
   const inGap = evaluateRequest(req(2899), idx, r);
   const warn = inGap.checks.find((c) => c.id === 'policy-conflict');
   assert.ok(warn, 'conflict warning present');
-  assert.match(warn.message, /says USD 2,000 for Training/);
+  assert.match(warn.message, /says USD 2,000 per year for Training/);
   assert.match(warn.message, /maximum is USD 3,000/);
   assert.equal(warn.citations[0].section, 'Training and conferences');
   const small = evaluateRequest(req(400), idx, r);

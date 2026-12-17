@@ -23,7 +23,7 @@ function mockStore(settings = null) {
   };
 }
 
-function setup(settings) {
+function setup(settings = { projects: ["FIN"] }) {
   const jira = createMockJira([...DEMO_REQUESTS, LIVE_REQUEST]);
   jira.links = [];
   jira.linkIssues = async (type, from, to) => { jira.links.push([type, from, to]); };
@@ -69,7 +69,7 @@ test('Autopilot runs once per issue and only in switched-on projects', async () 
   const off = setup({ projects: ['OPS'] });
   assert.match((await off.ap.run('FIN-2', 'FIN')).skipped, /off/);
   assert.deepEqual(autopilotProjects(null, 'ops, fin'), ['OPS', 'FIN']);
-  assert.deepEqual(autopilotProjects(null, ''), ['FIN']);
+  assert.deepEqual(autopilotProjects(null, ''), []); // off until a project admin turns it on
 });
 
 test('a failed issue link does not stop the review', async () => {

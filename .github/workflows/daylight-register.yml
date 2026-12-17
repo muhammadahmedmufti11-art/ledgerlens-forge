@@ -1,0 +1,51 @@
+name: Daylight register app (accepts the Forge terms)
+# Run once. Registering gives Daylight its app id and accepts Atlassian's Forge terms for the
+# account in FORGE_EMAIL, so it only runs when started by hand with REGISTER typed in.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type REGISTER to register Daylight and accept the Forge terms for it
+        required: true
+permissions:
+  contents: write
+concurrency: forge
+defaults:
+  run:
+    working-directory: daylight
+jobs:
+  register:
+    if: ${{ inputs.confirm == 'REGISTER' }}
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g @forge/cli@16
+      - run: forge settings set usage-analytics false
+      - name: Stop if already registered
+        run: |
+          if ! grep -q 'app/00000000-0000-0000-0000-000000000000' manifest.yml; then
+            echo "manifest.yml already has an app id; nothing to do."; exit 1
+          fi
+      - name: Find the Developer Space
+        run: |
+          forge developer-spaces list --json --non-interactive > spaces.json || true
+          cat spaces.json
+          ID=$(node scripts/first-id.js < spaces.json)
+          if [ -z "$ID" ]; then echo "No Developer Space found"; exit 1; fi
+          echo "SPACE_ID=$ID" >> "$GITHUB_ENV"
+      - run: forge register "Daylight" --developer-space-id "$SPACE_ID" --accept-terms --non-interactive
+      - name: Commit the app id
+        run: |
+          grep -n 'id: ari' manifest.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.yml
+          git commit -m "Register Daylight app id"
+          git pull --rebase
+          git push

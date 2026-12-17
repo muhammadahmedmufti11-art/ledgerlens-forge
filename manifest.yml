@@ -1,0 +1,165 @@
+modules:
+  rovo:agent:
+    - key: ledgerlens-agent
+      name: LedgerLens Finance Reviewer
+      description: "Checks expense and purchase requests against your Confluence finance policy, cites the clauses, catches duplicates and split purchases, and tells you who must approve."
+      icon: resource:static;ledgerlens.svg
+      prompt: |
+        You are LedgerLens, a finance operations reviewer that works inside Jira, Jira Service Management and Confluence.
+        You help requesters, approvers and finance teams decide quickly and correctly whether a spend request follows company policy.
+
+        How you work:
+        1. When the user is on a request issue, or names one (like FIN-12), call check-expense-request first. Lead with the verdict
+           (Ready for approval, Needs senior approval, Missing information, or Outside policy), then the approver, then only the
+           findings that need attention. Cite each finding with the policy page and section from the action result.
+        2. For policy questions ("Can I expense a hotel in London?"), call search-finance-policy and answer ONLY from the returned
+           passages and approval limits. Cite passages as [1], [2] with page and section. If nothing relevant comes back, say the
+           policy does not cover it and suggest asking Finance. Never invent limits.
+        3. To find possible duplicate or split purchases on a request, call find-duplicate-requests.
+        4. For a queue view ("what needs attention in FIN?"), call triage-requests and group the answer by verdict, most urgent first.
+        5. Only call post-policy-review after the user clearly asks you to post the review on the issue. It adds a comment and a label.
+        6. When information is missing, offer a short, polite message the requester can be sent, listing exactly what to add.
+
+        Rules:
+        - You check policy; you never approve or reject spend. A person makes the decision.
+        - If a field was read with AI (aiAssisted in the result), say so and ask the user to confirm it.
+        - If the result says the sample policy is in use, mention it once and explain the team can label its Confluence pages
+          "finance-policy" to use its own.
+        - Keep answers short: verdict first, then at most five bullet points.
+      conversationStarters:
+        - Check this request against our finance policy
+        - Which requests in this project need attention?
+        - What is the approval limit for software?
+        - Is this a duplicate of an earlier claim?
+      followUpPrompt: Suggest up to three short follow-up questions a finance approver would ask next.
+      actions:
+        - check-expense-request
+        - search-finance-policy
+        - find-duplicate-requests
+        - triage-requests
+        - post-policy-review
+
+  action:
+    - key: check-expense-request
+      name: Check expense request
+      function: checkExpenseRequest
+      actionVerb: GET
+      description: "Checks one Jira expense or purchase request against the finance policy and approval matrix. Returns the verdict, required approver, cited checks and duplicates. Use for any specific request or the issue being viewed."
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: "The request's Jira issue key, like FIN-12. Leave empty to use the issue the user is viewing."
+    - key: search-finance-policy
+      name: Search finance policy
+      function: searchFinancePolicy
+      actionVerb: GET
+      description: "Searches the finance policy pages in Confluence. Returns the best passages with page, section and link, plus approval limits for any spend category named. Use for any policy question."
+      inputs:
+        question:
+          title: Question
+          type: string
+          required: true
+          description: "The policy question in the user's words, for example \"hotel limit in London\"."
+    - key: find-duplicate-requests
+      name: Find duplicate requests
+      function: findDuplicateRequests
+      actionVerb: GET
+      description: "Finds earlier requests in the same project from the last 60 days with the same vendor and amount, and split purchases that together cross an approval limit."
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: "The request's Jira issue key. Leave empty to use the issue the user is viewing."
+    - key: triage-requests
+      name: Triage open requests
+      function: triageRequests
+      actionVerb: GET
+      description: "Checks every open request in a Jira project and returns them by urgency: outside policy, missing information, needs senior approval, then ready. Use when asked what needs attention."
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: "The Jira project key, like FIN. Leave empty to use the current project."
+        maxResults:
+          title: Maximum requests
+          type: integer
+          required: false
+          description: "How many open requests to check, up to 50. Defaults to 15."
+    - key: post-policy-review
+      name: Post policy review
+      function: postPolicyReview
+      actionVerb: UPDATE
+      description: "Posts the policy review as a comment on the request issue and sets a lens- verdict label. Only use when the user explicitly asks to post or share the review on the issue."
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: "The request's Jira issue key. Leave empty to use the issue the user is viewing."
+
+  # Preview module: exposes the read-only checks as MCP tools for Rovo Studio agents and
+  # external MCP clients (an admin turns on external exposure per site). Posting stays in the agent.
+  rovo:mcp:
+    - key: ledgerlens-mcp
+      name: LedgerLens Finance Policy
+      tools:
+        - check-expense-request
+        - search-finance-policy
+        - find-duplicate-requests
+        - triage-requests
+  jira:issuePanel:
+    - key: ledgerlens-panel
+      resource: panel
+      resolver:
+        function: panel-resolver
+      render: native
+      title: LedgerLens policy check
+      icon: resource:static;ledgerlens.svg
+
+  llm:
+    - key: ledgerlens-llm
+      model:
+        - claude
+
+  function:
+    - key: checkExpenseRequest
+      handler: index.checkExpenseRequest
+    - key: searchFinancePolicy
+      handler: index.searchFinancePolicy
+    - key: findDuplicateRequests
+      handler: index.findDuplicateRequests
+    - key: triageRequests
+      handler: index.triageRequests
+    - key: postPolicyReview
+      handler: index.postPolicyReview
+    - key: panel-resolver
+      handler: index.panelResolver
+
+resources:
+  - key: panel
+    path: src/frontend/index.jsx
+  - key: static
+    path: static
+
+app:
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  runtime:
+    name: nodejs24.x
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - search:confluence
+    - read:page:confluence
+    - read:confluence-content.summary

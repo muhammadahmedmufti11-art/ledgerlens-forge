@@ -1,0 +1,85 @@
+name: Deploy and install
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Forge environment
+        type: choice
+        options: [development, production]
+        default: development
+      site:
+        description: Site to install on (example.atlassian.net). Leave empty to use your 90-day demo site with Rovo.
+        required: false
+        default: ''
+      seed:
+        description: Create the FIN space, FIN project and demo data
+        type: boolean
+        default: false
+      seed_only:
+        description: Optional list of demo request numbers to create, like 7 or 2,7 (empty = all missing ones)
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency: forge
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      INPUT_SITE: ${{ inputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the app is registered
+        run: |
+          if grep -q 'app/00000000-0000-0000-0000-000000000000' manifest.yml; then
+            echo "Run the 'Register app' workflow first."; exit 1
+          fi
+      - run: npm ci
+      - run: npm test
+      - run: npm install -g @forge/cli@16
+      - run: forge settings set usage-analytics false
+      - run: forge lint --non-interactive -e "$ENVIRONMENT"
+      - run: forge deploy --non-interactive -e "$ENVIRONMENT"
+      - name: Pick the site
+        run: |
+          if [ -n "$INPUT_SITE" ]; then
+            SITE="$INPUT_SITE"
+          else
+            forge site provision --non-interactive 2>&1 | tee provision.log
+            SITE=$(grep -oE '[a-z0-9][a-z0-9-]*\.atlassian\.net' provision.log | head -1)
+          fi
+          SITE=$(echo "$SITE" | sed -E 's#^https?://##; s#/.*$##')
+          if [ -z "$SITE" ]; then echo "No site found. If provisioning said FAILED, run this workflow again."; exit 1; fi
+          echo "Site: $SITE"
+          echo "SITE=$SITE" >> "$GITHUB_ENV"
+      - name: Install or upgrade (Jira first, then Confluence)
+        run: |
+          for P in jira confluence; do
+            forge install --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product "$P" \
+              || forge install --upgrade --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product "$P"
+          done
+          forge install list --non-interactive -e "$ENVIRONMENT" || true
+      - name: Runs on Atlassian check
+        run: forge eligibility --non-interactive -e "$ENVIRONMENT" || true
+      - name: Seed demo data
+        if: ${{ inputs.seed }}
+        env:
+          ATLASSIAN_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          ATLASSIAN_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          SEED_ONLY: ${{ inputs.seed_only }}
+        run: |
+          export ATLASSIAN_SITE="$SITE"
+          npm run seed:confluence
+          npm run seed:jira
+      - name: Summary
+        run: |
+          echo "### LedgerLens deployed to $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Site: https://$SITE" >> "$GITHUB_STEP_SUMMARY"
+          echo "Jira project: https://$SITE/jira/core/projects/FIN" >> "$GITHUB_STEP_SUMMARY"

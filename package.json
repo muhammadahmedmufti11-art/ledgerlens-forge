@@ -1,0 +1,22 @@
+{
+  "name": "ledger-lens",
+  "version": "1.0.0",
+  "description": "LedgerLens: a Rovo agent and Jira issue panel that checks finance requests against your Confluence spend policy, with cited clauses, duplicate detection and approval routing.",
+  "main": "index.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/core.test.js test/service.test.js && node --experimental-test-module-mocks --test test/adapters.test.js",
+    "simulate": "node scripts/simulate.js",
+    "seed:confluence": "node scripts/seed-confluence.js",
+    "seed:jira": "node scripts/seed-jira.js"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/llm": "^1.1.1",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.2.0"
+  }
+}

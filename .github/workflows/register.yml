@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Type REGISTER to register the app and accept the Forge terms
+        description: Type REGISTER to register the app, accept the Forge terms, and (if you have none) create a Developer Space with you as billing admin
         required: true
 permissions:
   contents: write

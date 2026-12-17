@@ -52,7 +52,12 @@ jobs:
           if [ -n "$INPUT_SITE" ]; then
             SITE="$INPUT_SITE"
           else
-            forge site provision --non-interactive 2>&1 | tee provision.log
+            # The CLI stops watching after 3 minutes, so ask again until the site URL appears.
+            for i in $(seq 1 12); do
+              forge site provision --non-interactive 2>&1 | tee provision.log
+              grep -qE '[a-z0-9-]+\.atlassian\.net' provision.log && break
+              echo "Site not ready yet (try $i of 12), waiting 60 s"; sleep 60
+            done
             SITE=$(grep -oE '[a-z0-9][a-z0-9-]*\.atlassian\.net' provision.log | head -1)
           fi
           SITE=$(echo "$SITE" | sed -E 's#^https?://##; s#/.*$##')
@@ -61,10 +66,17 @@ jobs:
           echo "SITE=$SITE" >> "$GITHUB_ENV"
       - name: Install or upgrade (Jira first, then Confluence)
         run: |
-          for P in jira confluence; do
-            forge install --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product "$P" \
-              || forge install --upgrade --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product "$P"
+          # Jira is the required product. Retry because a new site can be listed before it is ready.
+          ok=""
+          for i in 1 2 3; do
+            if forge install --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product jira \
+              || forge install --upgrade --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product jira; then ok=1; break; fi
+            echo "Jira install failed (try $i of 3), waiting 60 s"; sleep 60
           done
+          [ -n "$ok" ] || exit 1
+          # Confluence is optional and rides on the Jira install; upgrading Jira upgrades it too.
+          forge install --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product confluence \
+            || echo "Confluence already connected (upgraded with Jira)"
           forge install list --non-interactive -e "$ENVIRONMENT" || true
       - name: Runs on Atlassian check
         run: forge eligibility --non-interactive -e "$ENVIRONMENT" || true
@@ -72,7 +84,7 @@ jobs:
         if: ${{ inputs.seed }}
         env:
           ATLASSIAN_EMAIL: ${{ secrets.FORGE_EMAIL }}
-          ATLASSIAN_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN || secrets.FORGE_API_TOKEN }}
           SEED_ONLY: ${{ inputs.seed_only }}
         run: |
           export ATLASSIAN_SITE="$SITE"
@@ -82,4 +94,4 @@ jobs:
         run: |
           echo "### LedgerLens deployed to $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
           echo "Site: https://$SITE" >> "$GITHUB_STEP_SUMMARY"
-          echo "Jira project: https://$SITE/jira/core/projects/FIN" >> "$GITHUB_STEP_SUMMARY"
+          echo "Jira project: https://$SITE/browse/FIN" >> "$GITHUB_STEP_SUMMARY"

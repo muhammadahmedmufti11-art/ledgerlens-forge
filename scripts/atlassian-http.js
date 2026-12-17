@@ -43,7 +43,7 @@ export async function call(path, opts = {}) {
   }
   const text = await res.text();
   if (!res.ok) {
-    const err = new Error(`${opts.method || 'GET'} ${path} -> ${res.status} ${text.slice(0, 300)}`);
+    const err = new Error(`${opts.method || 'GET'} ${path} -> ${res.status}${res.status === 401 ? ' (this token lacks Jira/Confluence access; add a classic API token as the ATLASSIAN_API_TOKEN secret)' : ''} ${text.slice(0, 300)}`);
     err.status = res.status;
     throw err;
   }

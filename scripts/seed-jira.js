@@ -32,6 +32,8 @@ if (!project) {
       console.log(`Project create with ${template} failed: ${e.message}`);
     }
   }
+  const made = await call(`/rest/api/3/project/${PROJECT_KEY}`).catch(() => null);
+  if (!made) throw new Error(`Could not create Jira project ${PROJECT_KEY}`);
 }
 
 // Skip requests that already exist (matched by summary), so the script can be re-run safely.

@@ -1,0 +1,44 @@
+name: Verify on the site
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Site (example.atlassian.net)
+        required: true
+        default: one-atlas-ioyb.atlassian.net
+      environment:
+        description: Forge environment
+        type: choice
+        options: [development, production]
+        default: development
+      raise_live:
+        description: Raise the live demo request (FIN-10) first, then wait for Autopilot
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: forge
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      ATLASSIAN_SITE: ${{ inputs.site }}
+      ATLASSIAN_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN || secrets.FORGE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Raise the live request
+        if: ${{ inputs.raise_live }}
+        run: SEED_ONLY=10 node scripts/seed-jira.js && sleep 150
+      - run: node scripts/verify-jira.js
+      - run: npm install -g @forge/cli@16
+      - run: forge settings set usage-analytics false
+      - name: App logs (last hour)
+        run: forge logs --non-interactive -e "${{ inputs.environment }}" --since 60m -n 200 || true

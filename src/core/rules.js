@@ -80,7 +80,7 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
       approver = 'Line manager';
       add('approver', 'pass', `Within the ${fmt(row.autoApproveUpTo, cur)} line-manager limit for ${row.category}.`, `${catWord} approval limit manager`);
     } else if (row.autoApproveUpTo != null) {
-      add('approver', 'warn', `Above the ${fmt(row.autoApproveUpTo, cur)} line-manager limit, so ${row.approver || 'a senior approver'} must approve.`, `${catWord} approval approver limit`);
+      add('approver', 'warn', `${cur !== req.currency ? `At ${fmt(amt, cur)} after conversion, it is a` : 'A'}bove the ${fmt(row.autoApproveUpTo, cur)} line-manager limit, so ${row.approver || 'a senior approver'} must approve.`, `${catWord} approval approver limit`);
       if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;
     }
     // Global escalation tiers ("anything over $10,000 needs the CFO").

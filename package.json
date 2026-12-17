@@ -6,7 +6,7 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "test": "node --test test/core.test.js test/service.test.js test/autopilot.test.js test/recheck.test.js && node --experimental-test-module-mocks --test test/adapters.test.js",
+    "test": "node --test test/core.test.js test/service.test.js test/autopilot.test.js test/recheck.test.js test/conflicts.test.js && node --experimental-test-module-mocks --test test/adapters.test.js",
     "simulate": "node scripts/simulate.js",
     "seed:confluence": "node scripts/seed-confluence.js",
     "seed:jira": "node scripts/seed-jira.js"

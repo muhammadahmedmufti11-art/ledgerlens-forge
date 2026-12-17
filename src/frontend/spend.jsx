@@ -137,6 +137,24 @@ function PolicyChange({ change }) {
   );
 }
 
+// The policy pages state two different limits for the same category.
+function PolicyConflicts({ conflicts }) {
+  if (!conflicts?.length) return null;
+  return (
+    <SectionMessage appearance="warning" title={`Your policy pages disagree on ${plural(conflicts.length, 'limit')}`}>
+      <Stack space="space.050">
+        {conflicts.map((k) => (
+          <Text key={`${k.key}-${k.proseAmount}`}>
+            {k.prose.url ? <Link href={k.prose.url}>{`${k.prose.pageTitle} › ${k.prose.heading}`}</Link> : `${k.prose.pageTitle} › ${k.prose.heading}`}
+            {` says ${usd(k.proseAmount)} for ${k.category}. The ${k.matrix.pageTitle} ${k.matrixField} is ${usd(k.matrixAmount)}.`}
+          </Text>
+        ))}
+        <Text>LedgerLens follows the matrix and flags requests that fall between the two figures. Update one page so they agree.</Text>
+      </Stack>
+    </SectionMessage>
+  );
+}
+
 // One click sets up a working demo on a fresh site: the policy in Confluence, Autopilot on,
 // approvers mapped, and nine sample requests that Autopilot then reviews.
 function DemoSetup({ projectKey, onDone }) {
@@ -358,6 +376,7 @@ function App() {
       )}
 
       <PolicyChange change={state.policyChange} />
+      <PolicyConflicts conflicts={state.policyConflicts} />
 
       <Tabs id="spend-tabs">
         <TabList>

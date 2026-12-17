@@ -219,6 +219,7 @@ spend.define('overview', async ({ context }) => {
       roles,
       approvers: settings?.approvers || {},
       policyChange,
+      policyConflicts: audit.policyConflicts || [],
       auditTrail: records
         .filter((r) => r.checkedAt)
         .sort((a, b) => Date.parse(b.changedBy?.at || b.checkedAt) - Date.parse(a.changedBy?.at || a.checkedAt))

@@ -33,9 +33,17 @@ function fmt(amount, currency) {
  */
 export function evaluateRequest(req, index, retriever, opts = {}) {
   const checks = [];
-  const add = (id, status, message, query) => {
-    const cites = query && retriever ? formatCitations(retriever.search(query, { k: 2 }), 320) : [];
+  const add = (id, status, message, query, lead) => {
+    let cites = query && retriever ? formatCitations(retriever.search(query, { k: 2 }), 320) : [];
+    // A number that comes from the matrix is cited to the matrix first, so the link shows the figure used.
+    if (lead) cites = [lead, ...cites.filter((c) => !lead.url || c.url !== lead.url)].slice(0, 2);
     checks.push({ id, status, message, citations: cites });
+  };
+  const matrixCite = (r) => {
+    if (!r?.source) return null;
+    const chunk = (index.chunks || []).find((c) => c.pageId === r.source.pageId && c.text.includes(r.category));
+    if (!chunk) return null;
+    return { ref: '[1]', page: chunk.pageTitle, section: `${chunk.heading} › ${r.category}`, url: chunk.url, excerpt: '', score: null };
   };
 
   const cat = req.category;
@@ -71,16 +79,16 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
   let verdict = VERDICT.READY;
   if (row && amt != null) {
     if (row.hardLimit != null && Number.isFinite(row.hardLimit) && amt > row.hardLimit) {
-      add('hard-limit', 'fail', `${fmt(amt, cur)} is over the ${row.category} cap of ${fmt(row.hardLimit, cur)}. Policy needs a written exception.`, `${catWord} maximum limit cap exception`);
+      add('hard-limit', 'fail', `${fmt(amt, cur)} is over the ${row.category} cap of ${fmt(row.hardLimit, cur)}. Policy needs a written exception.`, `${catWord} maximum limit cap exception`, matrixCite(row));
       verdict = VERDICT.BLOCKED;
     } else if (row.hardLimit != null) {
       add('hard-limit', 'pass', `Under the ${row.category} cap of ${fmt(row.hardLimit, cur)}.`);
     }
     if (row.autoApproveUpTo != null && amt <= row.autoApproveUpTo) {
       approver = 'Line manager';
-      add('approver', 'pass', `Within the ${fmt(row.autoApproveUpTo, cur)} line-manager limit for ${row.category}.`, `${catWord} approval limit manager`);
+      add('approver', 'pass', `Within the ${fmt(row.autoApproveUpTo, cur)} line-manager limit for ${row.category}.`, `${catWord} approval limit manager`, matrixCite(row));
     } else if (row.autoApproveUpTo != null) {
-      add('approver', 'warn', `${cur !== req.currency ? `At ${fmt(amt, cur)} after conversion, it is a` : 'A'}bove the ${fmt(row.autoApproveUpTo, cur)} line-manager limit, so ${row.approver || 'a senior approver'} must approve.`, `${catWord} approval approver limit`);
+      add('approver', 'warn', `${cur !== req.currency ? `At ${fmt(amt, cur)} after conversion, it is a` : 'A'}bove the ${fmt(row.autoApproveUpTo, cur)} line-manager limit, so ${row.approver || 'a senior approver'} must approve.`, `${catWord} approval approver limit`, matrixCite(row));
       if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;
     }
     // Global escalation tiers ("anything over $10,000 needs the CFO").
@@ -98,6 +106,23 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
       add('receipt', 'fail', `A receipt or invoice is required ${rule}, and none is attached.`, 'receipt invoice required attach');
     } else if (row.receiptOver != null) {
       add('receipt', 'pass', req.hasReceipt ? `Receipt attached (${req.receiptFiles.join(', ') || 'noted in request'}).` : `No receipt needed under ${fmt(row.receiptOver, cur)}.`);
+    }
+    // The policy pages disagree on this category, and this request falls in the gap between them.
+    for (const k of (index.conflicts || []).filter((x) => x.key === row.key)) {
+      const lo = Math.min(k.proseAmount, k.matrixAmount);
+      const hi = Math.max(k.proseAmount, k.matrixAmount);
+      if (amt > lo && amt <= hi) {
+        checks.push({
+          id: 'policy-conflict',
+          status: 'warn',
+          message: `The policy pages disagree here. ${k.prose.pageTitle} says ${fmt(k.proseAmount, cur)} for ${row.category}, but the ${k.matrix.pageTitle} ${k.matrixField} is ${fmt(k.matrixAmount, cur)}. LedgerLens used the matrix, and this request falls between the two, so the approver should confirm which applies.`,
+          citations: [
+            { ref: '[1]', page: k.prose.pageTitle, section: k.prose.heading, url: k.prose.url, excerpt: k.prose.sentence, score: null },
+            matrixCite(row),
+          ].filter(Boolean),
+        });
+        if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;
+      }
     }
     if (row.notes) add('notes', 'info', `Policy note for ${row.category}: ${row.notes}`);
   }

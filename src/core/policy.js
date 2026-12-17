@@ -135,7 +135,52 @@ export function buildPolicyIndex(pages) {
     matrix,
     escalations: parseEscalations(clean),
     rates: parseExchangeRates(clean),
+    conflicts: findPolicyConflicts(chunks, matrix),
   };
+}
+
+// A cap stated in prose: "covered up to USD 2,000", "may not exceed USD 100", "capped at USD 500".
+const CAP_PHRASE = /(?:up to|not exceed|no more than|capped at|maximum of|limited to)\s+((?:USD|EUR|GBP|\$|€|£)\s*[\d,]+(?:\.\d+)?\s*[kK]?)(\s*per\s+\w+(?:\s+per\s+\w+)?)?/gi;
+
+/**
+ * Finds prose clauses that state a different limit for a category than the approval matrix.
+ * Per-person and per-night limits are a different kind of limit, so they are left alone.
+ * @returns {Array<{category:string,key:string,proseAmount:number,matrixAmount:number,matrixField:string,
+ *   prose:{pageTitle:string,heading:string,url:string,sentence:string}, matrix:{pageTitle:string,url:string}}>}
+ */
+export function findPolicyConflicts(chunks, matrix) {
+  const out = [];
+  if (!matrix?.length) return out;
+  const matrixPage = matrix[0].source.pageId;
+  for (const row of matrix) {
+    const word = row.category.toLowerCase().replace(/s$/, '');
+    const known = [row.autoApproveUpTo, row.hardLimit].filter((v) => v != null && Number.isFinite(v));
+    if (!known.length) continue;
+    for (const c of chunks) {
+      if (c.pageId === matrixPage) continue;
+      if (!c.heading.toLowerCase().includes(word)) continue;
+      CAP_PHRASE.lastIndex = 0;
+      let m;
+      while ((m = CAP_PHRASE.exec(c.text))) {
+        const unit = (m[2] || '').toLowerCase();
+        if (/per (person|night|head|guest|attendee|day)/.test(unit)) continue;
+        const amount = parseMoney(m[1]);
+        if (amount == null || known.includes(amount)) continue;
+        const sentence = (c.text.split(/(?<=\.)\s+/).find((x) => x.includes(m[0])) || m[0]).trim();
+        if (out.some((o) => o.key === row.key && o.proseAmount === amount)) continue;
+        out.push({
+          category: row.category,
+          key: row.key,
+          proseAmount: amount,
+          matrixAmount: row.hardLimit ?? row.autoApproveUpTo,
+          matrixField: row.hardLimit != null ? 'maximum' : 'line-manager limit',
+          prose: { pageTitle: c.pageTitle, heading: c.heading, url: c.url, sentence },
+          matrix: { pageTitle: row.source.pageTitle, url: row.source.url },
+        });
+      }
+    }
+  }
+  return out;
 }
 
 /**

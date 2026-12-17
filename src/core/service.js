@@ -168,7 +168,7 @@ export function createService(deps) {
         escalation: r.checks.find((c) => c.id === 'escalation')?.message || null,
       };
     });
-    return { projectKey, policySource: policy.source, policyNote: policy.note || null, results };
+    return { projectKey, policySource: policy.source, policyNote: policy.note || null, policyConflicts: policy.index.conflicts || [], results };
   }
 
   async function triage(projectKey, max = 15) {

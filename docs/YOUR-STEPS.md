@@ -1,65 +1,30 @@
-# Steps only you can do (about 1 to 2 hours, then record the video)
+# What's left before the Codegeist deadline
 
-The Codegeist deadline is **Tuesday, December 22, 2026 at 12:00 PM Pacific, which is Wednesday, December 23 at 1:00 AM Pakistan time.**
+The entry closes **Tuesday, December 22, 2026 at 12:00 PM Pacific, which is Wednesday, December 23 at 1:00 AM Pakistan time.** Aim to submit by Monday, December 21.
 
-## Day-by-day plan (Pakistan time)
-- **Wed Dec 16 (about an hour):** parts 1 to 3 below. Register on Devpost, get the API token, deploy to the demo site and load the demo data. If a command fails, send me its exact output.
-- **Thu Dec 17:** open the FIN issues and the Rovo chat once and check each demo scene works. Tell me anything that looks wrong, and I'll fix the code that day.
-- **Fri Dec 18:** part 4: production deploy, install link, and a test install on a second site.
-- **Sat Dec 19 and Sun Dec 20:** record the video and upload it to YouTube as Public.
-- **Mon Dec 21:** fill in the Devpost form and submit. You can still edit it until the deadline.
-- **Tue Dec 22:** spare day in case something slips. The entry closes at 1:00 AM on Wed Dec 23.
+Everything is built, deployed and tested on the demo site `one-atlas-ioyb.atlassian.net`. The demo uses the Jira project **SPEND** and the Confluence space **LLFIN**. Nothing needs a terminal: deploys run from GitHub Actions in `ledgerlens-forge`.
 
-## 1. Sign up (10 minutes)
-1. Register for Codegeist 2026 on Devpost: https://codegeist2026.devpost.com/ . This accepts the hackathon's rules, so it's your step.
-2. Sign in to an Atlassian account at https://developer.atlassian.com/ . Your mail shows you signed in to Atlassian with Google on Nov 2 (for Loom), so try "Continue with Google" with that same Google account first. Only create a new account if that doesn't work.
-3. Create a classic API token (not a scoped one) at https://id.atlassian.com/manage-profile/security/api-tokens . Keep it to yourself and never paste it into a chat. The Forge CLI asks for it once.
+## 1. Before you record (5 minutes)
+1. In GitHub, open **Actions > Fresh demo test > Run workflow**, tick **recreate**, and run it. It rebuilds the SPEND project with no old comments.
+2. On the demo site, open the SPEND project, then **Spend Control** in the sidebar, and press **Set up the demo**. Wait until it shows nine checked requests.
+3. If you change the Approval Matrix while practising, set Training back to USD 2,000 and repeat steps 1 and 2 before the real take.
 
-## 2. Deploy from your computer (30 minutes)
-You need Node.js 22 or newer. Unzip `ledger-lens.zip`, open a terminal in that folder, and run:
+## 2. Record the video (about 4.5 minutes)
+Follow `docs/DEMO-VIDEO-SCRIPT.md` scene by scene. Upload it to YouTube as **Public** (or Unlisted if Devpost accepts it) and keep it under 5 minutes.
 
-```bash
-npm install -g @forge/cli@latest   # needs 13.3.0 or newer for the MCP module; check with forge --version
-forge login                      # your Atlassian email + the API token from step 1.3
-npm install
-forge register                   # creates your app id; accept Forge's terms when asked
-forge site provision             # free 90-day demo site that includes Rovo (the free dev site has no Rovo chat)
-forge deploy
-forge install --demo-site --product jira
-forge install --demo-site --product confluence
-```
+## 3. MCP scene (optional, 2 minutes)
+In Claude.ai, add a custom connector for Atlassian's Remote MCP server and sign in to the demo site. The consent screen that asks you to **Accept** is yours to press. Then ask it: "Use LedgerLens to check SPEND-4 against the finance policy." If you skip this, the Rovo Studio scene in the script still shows the MCP tools.
 
-If you change `manifest.yml` later, run `forge deploy` and then `forge install --upgrade --demo-site --product jira` so the site picks up new permissions.
+## 4. Judges' install link
+The production build is deployed from GitHub (Deploy and install, environment production, install unticked). In developer.atlassian.com > Console > LedgerLens > **Distribution**, press **Edit**, choose **Sharing** (not "Sharing within organization"), tick **Jira** and **Confluence**, save, and copy the installation link. If that page asks you to agree to terms, that click is yours.
 
-If `forge site provision` prints FAILED, run it again: other developers report that the site was created anyway and the rerun shows its address. If `--demo-site` isn't accepted, use `forge install --site <the demo site address> --product jira`, and the same for confluence.
+## 5. Submit on Devpost
+1. Open https://codegeist2026.devpost.com/ and start a submission.
+2. Paste the text from `docs/DEVPOST-SUBMISSION.md`. Category: **Apps for Business Teams**. Tick the **Best Agents** and **Best app with Atlassian MCP** bonus prizes.
+3. Add the install link, the YouTube link and the repo link (make the repo public or add the judges, as the rules ask).
+4. Submit before Dec 23, 1:00 AM Pakistan time. You can edit until the deadline.
 
-## 3. Load the demo data (10 minutes)
-On the demo site, create a Confluence space with key `FIN` and a Jira project with key `FIN`. Then, in the same terminal:
-
-```bash
-export ATLASSIAN_SITE=<demo-site>.atlassian.net
-export ATLASSIAN_EMAIL=<your email>
-export ATLASSIAN_API_TOKEN=<your token>   # use a classic API token, not a scoped one
-SPACE_KEY=FIN npm run seed:confluence
-PROJECT_KEY=FIN ISSUE_TYPE=Task npm run seed:jira
-```
-
-Open any FIN issue, then Apps > LedgerLens policy check, to allow the app once.
-
-For the MCP part of the video: in Rovo, open Studio, create an agent, and turn on the "LedgerLens Finance Policy" tools. External MCP clients stay off unless a site admin turns them on in Atlassian Administration > Apps > Sites > your site > Connected apps; the video doesn't need that.
-
-## 4. Make the judges' install link (10 minutes)
-```bash
-forge deploy -e production
-```
-Then go to developer.atlassian.com > Console > LedgerLens > Distribution. Choose **Sharing** (not "Sharing within organization"), tick both **Jira** and **Confluence** as products, save, and copy the installation link.
-
-Test the link once on a second site that isn't your demo site, such as your free developer site, so you know a judge can install it. Rovo chat won't show there (free sites have no Rovo), but the issue panel should work. Say in the Devpost text that the Rovo part needs a site with Rovo.
-
-## 5. Record and submit
-1. Record the demo with `docs/DEMO-VIDEO-SCRIPT.md` (about 4.5 minutes) and upload it to YouTube as **Public**.
-2. On Devpost, paste the text from `docs/DEVPOST-SUBMISSION.md`. Add the install link, the video link and the category (Apps for Specialized Industries), and tick the Best Agents and Best app with Atlassian MCP bonuses.
-3. Submit before Dec 23, 1:00 AM Pakistan time. Aim to finish a day early.
-4. Don't redeploy after January 5, 2027 without telling me: from then on, apps with an MCP module need extra metadata in the manifest.
-
-If any command errors, send me the exact output and I'll fix the code.
+## Good to know
+- Don't redeploy after January 5, 2027: from then on, apps with an MCP module need extra manifest metadata.
+- If a deploy fails with "Agent not allowed", run it again. It is a passing Atlassian error.
+- The Rovo chat needs a site with Rovo. The demo site has it; a free developer site doesn't, but the issue panel and Spend Control still work there.

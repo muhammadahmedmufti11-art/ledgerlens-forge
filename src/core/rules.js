@@ -152,13 +152,10 @@ export function summarize(result) {
   const r = result.request;
   lines.push(`Request: ${fmt(r.amount, r.currency)}${r.category ? `, ${r.category}` : ''}${r.vendor ? `, ${r.vendor}` : ''}.`);
   if (result.verdict !== VERDICT.BLOCKED && result.verdict !== VERDICT.NEEDS_INFO) lines.push(`Approver: ${result.approver}.`);
-  for (const c of result.checks.filter((x) => x.status === 'fail' || x.status === 'warn')) lines.push(`- ${c.message}`);
-  const cites = result.checks.flatMap((c) => c.citations).filter((c) => c.url);
-  const seen = new Set();
-  const uniq = cites.filter((c) => (seen.has(c.url) ? false : seen.add(c.url)));
-  if (uniq.length) {
-    lines.push('Policy:');
-    uniq.slice(0, 4).forEach((c) => lines.push(`- ${c.page}, ${c.section}: ${c.url}`));
+  // Each finding carries its own clause, so an answer built from this never pairs a finding with another finding's link.
+  for (const c of result.checks.filter((x) => x.status === 'fail' || x.status === 'warn')) {
+    const cite = (c.citations || []).find((x) => x.url);
+    lines.push(`- ${c.message}${cite ? ` [Policy: ${cite.page}, ${cite.section}: ${cite.url}]` : ''}`);
   }
   return lines.join('\n');
 }

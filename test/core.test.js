@@ -117,3 +117,17 @@ test('foreign currency gets a warning', () => {
   assert.equal(req2.currency, 'CHF');
   assert.equal(evaluateRequest(req2, index, retriever).checks.find((c) => c.id === 'currency').status, 'warn');
 });
+
+test('summarize keeps each finding next to its own policy link', () => {
+  const text = summarize({
+    issueKey: 'FIN-3', verdict: 'needs_info', verdictLabel: 'Missing information',
+    request: { amount: 64, currency: 'USD', category: 'Travel', vendor: 'Uber' },
+    checks: [
+      { status: 'fail', message: 'No business purpose given.', citations: [{ page: 'Expense and Spend Policy', section: 'General principles', url: 'https://x/policy#general' }] },
+      { status: 'pass', message: 'Under the cap.', citations: [{ page: 'Approval Matrix', section: 'Approval matrix', url: 'https://x/matrix' }] },
+      { status: 'fail', message: 'A receipt is required over USD 25.', citations: [{ page: 'Expense and Spend Policy', section: 'Receipts and invoices', url: 'https://x/policy#receipts' }] },
+    ],
+  });
+  assert.match(text, /- A receipt is required over USD 25\. \[Policy: Expense and Spend Policy, Receipts and invoices: https:\/\/x\/policy#receipts\]/);
+  assert.doesNotMatch(text, /matrix/);
+});

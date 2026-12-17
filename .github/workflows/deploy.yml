@@ -80,8 +80,9 @@ jobs:
           # Jira is the required product. Retry because a new site can be listed before it is ready.
           ok=""
           for i in 1 2 3; do
-            if forge install --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product jira \
-              || forge install --upgrade --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product jira; then ok=1; break; fi
+            # Upgrade first: a plain install of an installed app exits 0 without upgrading it.
+            if forge install --upgrade --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product jira \
+              || forge install --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product jira; then ok=1; break; fi
             echo "Jira install failed (try $i of 3), waiting 60 s"; sleep 60
           done
           [ -n "$ok" ] || exit 1

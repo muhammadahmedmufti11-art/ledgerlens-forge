@@ -133,3 +133,15 @@ test('A catch-up review says so, and claims no speed', async () => {
   const stats = buildStats([], Object.values(store.records));
   assert.equal(stats.tiles.autopilot.medianSeconds, null);
 });
+
+test('Claims are keyed by issue id, so a re-made project gets reviewed again', async () => {
+  const { store, ap } = setup();
+  const first = await ap.run('FIN-6', 'FIN', { issueId: '10001' });
+  assert.equal(first.reviewed, true);
+  assert.equal(first.record.issueId, '10001');
+  const again = await ap.run('FIN-6', 'FIN', { issueId: '10001' });
+  assert.equal(again.skipped, 'Already reviewed');
+  const remade = await ap.run('FIN-6', 'FIN', { issueId: '20001' });
+  assert.equal(remade.reviewed, true);
+  assert.equal(store.records['FIN-6'].issueId, '20001');
+});

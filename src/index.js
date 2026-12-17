@@ -6,7 +6,7 @@ import { llmExtract } from './adapters/llm.js';
 import { createService } from './core/service.js';
 import { summarize } from './core/rules.js';
 import * as store from './adapters/store.js';
-import { createAutopilot, autopilotProjects } from './core/autopilot.js';
+import { createAutopilot, autopilotProjects, claimKeyFor } from './core/autopilot.js';
 import { buildStats } from './core/stats.js';
 
 const service = createService({ jira, loadPolicy, llmExtract });
@@ -141,12 +141,12 @@ export async function autopilotHandler(event) {
   const key = event?.issue?.key;
   if (!key) return;
   try {
-    const out = await autopilot.run(key, event?.issue?.fields?.project?.key);
+    const out = await autopilot.run(key, event?.issue?.fields?.project?.key, { issueId: event?.issue?.id });
     console.log(`Autopilot ${key}:`, out.skipped || `${out.record.verdictLabel} in ${out.record.seconds}s`);
   } catch (e) {
     console.error(`Autopilot failed on ${key}:`, e);
     // Let a redelivered event try again, unless the review comment already went out.
-    if (!e.commentPosted) await store.release(key).catch(() => {});
+    if (!e.commentPosted) await store.release(claimKeyFor(key, event?.issue?.id)).catch(() => {});
   }
 }
 
@@ -225,12 +225,14 @@ spend.define('catchUp', async ({ context }) => {
     if (!(await jira.canAdminProject(projectKey))) return { ok: false, error: 'Only a project admin can do this.' };
     const started = Date.now();
     const [open, records] = await Promise.all([jira.asApp.openProjectIssues(projectKey, 50), store.listRecords(projectKey).catch(() => [])]);
-    const done = new Set(records.map((r) => r.issueKey));
+    const recById = new Map(records.map((r) => [r.issueKey, r.issueId]));
+    const ids = new Map(open.map((i) => [i.key, i.id]));
+    const done = new Set(open.filter((i) => recById.has(i.key) && (!recById.get(i.key) || recById.get(i.key) === i.id)).map((i) => i.key));
     const todo = open.map((i) => i.key).filter((k) => !done.has(k)).reverse(); // oldest first
     let reviewed = 0;
     for (const key of todo) {
       if (reviewed >= 3 || Date.now() - started > 12000) break;
-      const out = await autopilot.run(key, projectKey, { catchUp: true });
+      const out = await autopilot.run(key, projectKey, { catchUp: true, issueId: ids.get(key) });
       if (out.reviewed) reviewed++;
       else done.add(key);
     }

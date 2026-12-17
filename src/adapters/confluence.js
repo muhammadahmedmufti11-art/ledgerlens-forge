@@ -13,15 +13,36 @@ export function policyLabel() {
   return (process.env.POLICY_LABEL || 'finance-policy').trim();
 }
 
+const get = async (r) => {
+  const res = await api.asApp().requestConfluence(r, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`Confluence returned ${res.status}`);
+  return res.json();
+};
+
+// Search is fastest, but Confluence indexes new pages with a delay (on a new site it can be
+// hours). So when search finds nothing, look the label up directly and list its pages.
+async function pageIdsByLabel(name) {
+  let cursor = null;
+  for (let i = 0; i < 20; i++) {
+    const data = await get(cursor ? route`/wiki/api/v2/labels?prefix=global&limit=250&cursor=${cursor}` : route`/wiki/api/v2/labels?prefix=global&limit=250`);
+    const hit = (data.results || []).find((l) => l.name === name);
+    if (hit) {
+      const pages = await get(route`/wiki/api/v2/labels/${hit.id}/pages?limit=25`);
+      return (pages.results || []).map((p) => p.id);
+    }
+    const next = data._links?.next;
+    cursor = next ? new URL(next, 'https://x').searchParams.get('cursor') : null;
+    if (!cursor) break;
+  }
+  return [];
+}
+
 async function fetchPolicyPages() {
   const cql = `type = page AND label = "${policyLabel()}"`;
-  const search = await api.asApp().requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=25`, {
-    headers: { Accept: 'application/json' },
-  });
-  if (!search.ok) throw new Error(`Confluence search failed: ${search.status}`);
-  const data = await search.json();
-  const base = data._links?.base || '';
-  const ids = (data.results || []).map((r) => r.content?.id).filter(Boolean);
+  const data = await get(route`/wiki/rest/api/search?cql=${cql}&limit=25`);
+  let base = data._links?.base || '';
+  let ids = (data.results || []).map((r) => r.content?.id).filter(Boolean);
+  if (!ids.length) ids = await pageIdsByLabel(policyLabel()).catch(() => []);
   const pages = await Promise.all(
     ids.map(async (id) => {
       const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${id}?body-format=storage`, {
@@ -29,6 +50,7 @@ async function fetchPolicyPages() {
       });
       if (!res.ok) return null;
       const p = await res.json();
+      if (!base && p._links?.base) base = p._links.base;
       return { id: p.id, title: p.title, url: base + (p._links?.webui || ''), body: p.body?.storage?.value || '', version: p.version?.number ?? null, updated: p.version?.createdAt ?? null };
     })
   );

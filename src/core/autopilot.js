@@ -20,13 +20,16 @@ export function autopilotProjects(settings, envList) {
  *   jira: needs linkIssues(type, fromKey, toKey)
  *   store: getSettings, claim, putRecord
  */
+/** Claims are keyed by issue id when known: ids are never reused, keys can be (a deleted and re-made project). */
+export const claimKeyFor = (issueKey, issueId) => (issueId ? `id-${issueId}` : issueKey);
+
 export function createAutopilot({ service, jira, store, now = () => Date.now(), envProjects = '' }) {
-  async function run(issueKey, projectKey, { catchUp = false } = {}) {
+  async function run(issueKey, projectKey, { catchUp = false, issueId = null } = {}) {
     const settings = await store.getSettings().catch(() => null);
     const projects = autopilotProjects(settings, envProjects);
     const project = projectKey || issueKey.split('-')[0];
     if (!projects.includes(project)) return { skipped: 'Autopilot is off for this project' };
-    if (!(await store.claim(issueKey))) return { skipped: 'Already reviewed' };
+    if (!(await store.claim(claimKeyFor(issueKey, issueId)))) return { skipped: 'Already reviewed' };
 
     const result = await service.check(issueKey);
     const created = Date.parse(result.created);
@@ -65,6 +68,7 @@ export function createAutopilot({ service, jira, store, now = () => Date.now(), 
     const posted = await service.postReview(issueKey, { result, autopilot: { seconds, links, assignedTo, catchUp } });
     const record = {
       issueKey,
+      issueId: issueId || result.issueId || null,
       projectKey: project,
       summary: result.summary,
       verdict: result.verdict,

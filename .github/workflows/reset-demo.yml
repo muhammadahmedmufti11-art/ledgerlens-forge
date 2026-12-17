@@ -1,0 +1,33 @@
+name: Reset the demo project
+# Deletes the demo Jira project for good and seeds it again, so issue numbers match the video.
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Site (example.atlassian.net)
+        required: true
+        default: one-atlas-ioyb.atlassian.net
+      confirm:
+        description: Type the project key (FIN) to delete it and its issues for good
+        required: true
+permissions:
+  contents: read
+concurrency: forge
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    env:
+      ATLASSIAN_SITE: ${{ inputs.site }}
+      ATLASSIAN_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN || secrets.FORGE_API_TOKEN }}
+      RESET_CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/reset-demo.js
+      - run: node scripts/seed-jira.js && sleep 90
+      - run: node scripts/verify-jira.js

@@ -17,11 +17,18 @@ const requestConfluence = async (path) => {
   if (confluenceMode === 'error') return respond({ message: 'no' }, 403);
   if (path.startsWith('/wiki/rest/api/search')) {
     assert.match(decodeURIComponent(path), /label = "finance-policy"/);
-    return respond({ _links: { base: 'https://acme.atlassian.net/wiki' }, results: confluenceMode === 'empty' ? [] : DEFAULT_POLICY_PAGES.map((p, i) => ({ content: { id: String(100 + i) } })) });
+    return respond({ _links: { base: 'https://acme.atlassian.net/wiki' }, results: confluenceMode === 'empty' || confluenceMode === 'unindexed' ? [] : DEFAULT_POLICY_PAGES.map((p, i) => ({ content: { id: String(100 + i) } })) });
+  }
+  if (path.startsWith('/wiki/api/v2/labels/77/pages')) return respond({ results: DEFAULT_POLICY_PAGES.map((p, i) => ({ id: String(100 + i) })) });
+  if (path.startsWith('/wiki/api/v2/labels')) {
+    if (confluenceMode !== 'unindexed') return respond({ results: [] });
+    return path.includes('cursor=')
+      ? respond({ results: [{ id: '77', name: 'finance-policy', prefix: 'global' }] })
+      : respond({ results: [{ id: '5', name: 'decisions', prefix: 'global' }], _links: { next: '/wiki/api/v2/labels?prefix=global&cursor=abc' } });
   }
   const id = Number(path.match(/pages\/(\d+)/)[1]) - 100;
   const p = DEFAULT_POLICY_PAGES[id];
-  return respond({ id: String(100 + id), title: p.title.replace(' (sample)', ''), _links: { webui: `/spaces/FIN/pages/${100 + id}` }, body: { storage: { value: p.body } } });
+  return respond({ id: String(100 + id), title: p.title.replace(' (sample)', ''), _links: { webui: `/spaces/FIN/pages/${100 + id}`, base: 'https://acme.atlassian.net/wiki' }, body: { storage: { value: p.body } } });
 };
 const requestJira = async (path, opts = {}) => {
   calls.push(['jira', path, opts.method || 'GET', opts.body]);
@@ -43,6 +50,14 @@ test('loads policy from labelled Confluence pages with deep links', async () => 
   assert.equal(p.index.matrix.length, 9);
   const hit = p.retriever.search('hotel per night London')[0];
   assert.equal(hit.url, 'https://acme.atlassian.net/wiki/spaces/FIN/pages/100#Travel');
+});
+
+test('finds labelled pages through the label API when search has not indexed them yet', async () => {
+  confluenceMode = 'unindexed';
+  const p = await loadPolicy({ fresh: true });
+  assert.equal(p.source, 'confluence');
+  assert.equal(p.index.matrix.length, 9);
+  assert.match(p.retriever.search('hotel per night London')[0].url, /^https:\/\/acme\.atlassian\.net\/wiki\/spaces\/FIN\/pages\/100/);
 });
 
 test('falls back to the sample policy with a note when nothing is labelled', async () => {

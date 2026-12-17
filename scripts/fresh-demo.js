@@ -9,19 +9,22 @@ const action = process.env.FRESH_ACTION || 'unlabel';
 const pages = String(process.env.FRESH_PAGES || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 for (const id of pages) {
-  const res = action === 'relabel'
-    ? await call(`/wiki/rest/api/content/${id}/label`, { method: 'POST', body: JSON.stringify([{ prefix: 'global', name: label }]) })
-    : await call(`/wiki/rest/api/content/${id}/label/${encodeURIComponent(label)}`, { method: 'DELETE' });
-  console.log(`${action} page ${id}: ${res.status}`);
+  try {
+    if (action === 'relabel') await call(`/wiki/rest/api/content/${id}/label`, { method: 'POST', body: JSON.stringify([{ prefix: 'global', name: label }]) });
+    else await call(`/wiki/rest/api/content/${id}/label/${encodeURIComponent(label)}`, { method: 'DELETE' });
+    console.log(`${action} page ${id}: done`);
+  } catch (e) {
+    console.log(`${action} page ${id}: ${e.message}`);
+  }
 }
 
 const key = (process.env.FRESH_PROJECT || '').trim().toUpperCase();
 if (key) {
-  const have = await call(`/rest/api/3/project/${key}`);
-  if (have.ok) console.log(`Project ${key} already exists.`);
+  const have = await call(`/rest/api/3/project/${key}`).catch(() => null);
+  if (have) console.log(`Project ${key} already exists.`);
   else {
-    const me = await (await call('/rest/api/3/myself')).json();
-    const res = await call('/rest/api/3/project', {
+    const me = await call('/rest/api/3/myself');
+    const made = await call('/rest/api/3/project', {
       method: 'POST',
       body: JSON.stringify({
         key,
@@ -32,7 +35,6 @@ if (key) {
         assigneeType: 'UNASSIGNED',
       }),
     });
-    console.log(`Create project ${key}: ${res.status} ${(await res.text()).slice(0, 200)}`);
-    if (!res.ok) process.exit(1);
+    console.log(`Created project ${key} (id ${made.id}).`);
   }
 }

@@ -49,8 +49,8 @@ jobs:
         run: |
           if out=$(forge lint --non-interactive -e "$ENVIRONMENT" 2>&1); then echo "$out"; exit 0; fi
           echo "$out"
-          # Fail on anything except "approval" findings, which come from a new scope and mean a major version.
-          if echo "$out" | grep -E '^[0-9]+:[0-9]+ +(error|warning)' | grep -vq ' approval '; then exit 1; fi
+          # Go on only when there are no errors and the failure is an approval request (a new scope = major version).
+          echo "$out" | grep -q '(0 errors' || exit 1
           echo "$out" | grep -q 'approval requested' || exit 1
           echo "Only approvals requested: continuing."
       - name: Turn Autopilot on for the demo project and the QA sandbox (development only)

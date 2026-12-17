@@ -102,13 +102,27 @@ export const asApp = makeJira(() => api.asApp());
 export const { getIssue, recentProjectIssues, openProjectIssues } = asUserJira;
 
 /** True when the current user may administer the project (used to switch Autopilot on or off). */
-export async function canAdminProject(projectKey) {
-  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=ADMINISTER_PROJECTS`, {
-    headers: { Accept: 'application/json' },
-  });
+export async function canAdminProject(projectKey, accountId) {
+  // Project admins and Jira admins may change LedgerLens settings for a project.
+  try {
+    const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=ADMINISTER_PROJECTS,ADMINISTER`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const p = (await res.json())?.permissions || {};
+      if (p.ADMINISTER_PROJECTS?.havePermission || p.ADMINISTER?.havePermission) return true;
+    } else {
+      console.warn(`canAdminProject: mypermissions returned ${res.status}`);
+    }
+  } catch (e) {
+    if (e?.name === 'NeedsAuthenticationError') throw e;
+    console.warn(`canAdminProject: ${e?.message || e}`);
+  }
+  // The project lead counts as an admin of their own project.
+  if (!accountId) return false;
+  const res = await api.asApp().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } });
   if (!res.ok) return false;
-  const data = await res.json();
-  return Boolean(data?.permissions?.ADMINISTER_PROJECTS?.havePermission);
+  return (await res.json())?.lead?.accountId === accountId;
 }
 
 /** Assigns the request to the approver an admin mapped on Spend Control. */

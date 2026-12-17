@@ -45,6 +45,8 @@ function money(amount, currency) {
   return `${currency || ''} ${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })}`.trim();
 }
 
+const tag = xcss({ flexShrink: 0, minWidth: '48px' });
+
 const quote = xcss({
   paddingLeft: 'space.150',
   borderLeftWidth: 'border.width.selected',
@@ -74,7 +76,9 @@ function Check({ check, showQuote = false }) {
   const cite = check.citations?.find((c) => c.url) || check.citations?.[0];
   return (
     <Inline space="space.100" alignBlock="start">
-      <Lozenge appearance={ui.appearance}>{ui.label}</Lozenge>
+      <Box xcss={tag}>
+        <Lozenge appearance={ui.appearance}>{ui.label}</Lozenge>
+      </Box>
       <Stack space="space.050">
         <Text>{check.message}</Text>
         {showQuote && cite?.excerpt && (
@@ -158,7 +162,7 @@ function App() {
       <Box xcss={card}>
         <Stack space="space.100">
           <Heading size="large">{money(r.request.amount, r.request.currency)}</Heading>
-          <Inline space="space.200" shouldWrap>
+          <Inline space="space.200" alignBlock="center" shouldWrap>
             <Text>{r.request.category || 'No category'}</Text>
             <Text>{r.request.vendor || 'No vendor'}</Text>
             <Text>{r.request.kind === 'purchase' ? 'Request to buy' : 'Reimbursement'}</Text>

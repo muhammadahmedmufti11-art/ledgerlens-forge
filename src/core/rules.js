@@ -3,6 +3,8 @@
 import { formatCitations } from './retrieve.js';
 import { findDuplicates } from './duplicates.js';
 
+const apart = (d) => (d === 0 ? 'same day' : `${d} day${d === 1 ? '' : 's'} apart`);
+
 export const VERDICT = {
   READY: 'ready',        // within policy, standard approver
   ESCALATE: 'escalate',  // within policy but needs a higher approver
@@ -105,7 +107,7 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
   const dup = findDuplicates(req, opts.others || [], { windowDays: opts.windowDays || 60, limit });
   const strong = dup.matches.filter((m) => m.strength >= 2);
   if (strong.length) {
-    add('duplicate', 'fail', `Possible duplicate of ${strong.map((m) => `${m.issueKey} (${m.reason}, ${m.daysApart} days apart)`).join(', ')}.`, 'duplicate claim submitted twice');
+    add('duplicate', 'fail', `Possible duplicate of ${strong.map((m) => `${m.issueKey} (${m.reason}, ${apart(m.daysApart)})`).join(', ')}.`, 'duplicate claim submitted twice');
     verdict = VERDICT.BLOCKED;
   } else if (opts.dupScanFailed) {
     add('duplicate', 'info', 'Duplicate check unavailable right now.');

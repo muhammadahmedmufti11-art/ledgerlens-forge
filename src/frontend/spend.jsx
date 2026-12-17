@@ -294,11 +294,11 @@ function App() {
       <Inline space="space.300" shouldWrap alignBlock="start">
         <Box xcss={tile}>
           <DonutChart
-            title="Where requests stand"
-            data={byVerdict}
-            colorAccessor="verdict"
-            labelAccessor="verdict"
-            valueAccessor="count"
+            title="Where the money stands (USD)"
+            data={byVerdict.filter((x) => x.usd > 0)}
+            colorAccessor="label"
+            labelAccessor="label"
+            valueAccessor="usd"
             height={280}
           />
         </Box>

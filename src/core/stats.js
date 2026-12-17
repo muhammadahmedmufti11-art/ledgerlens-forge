@@ -50,7 +50,11 @@ export function buildStats(results, records = []) {
     unconverted: results.filter((r) => r.amount != null && r.usdAmount == null).length,
   };
 
-  const byVerdict = VERDICT_ORDER.map((v) => ({ verdict: VERDICT_NAME[v], count: results.filter((r) => r.verdict === v).length })).filter((x) => x.count);
+  const byVerdict = VERDICT_ORDER.map((v) => {
+    const rows = results.filter((r) => r.verdict === v);
+    const usd = Math.round(rows.reduce((sum, r) => sum + (r.usdAmount || 0), 0));
+    return { verdict: VERDICT_NAME[v], label: `${VERDICT_NAME[v]} (${rows.length})`, count: rows.length, usd };
+  }).filter((x) => x.count);
 
   const cat = new Map();
   for (const r of results) {

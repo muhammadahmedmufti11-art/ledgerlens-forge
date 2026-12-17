@@ -31,6 +31,8 @@ function projectKeyFrom(payload) {
 }
 
 function failure(e) {
+  // Let Forge ask the user to allow access instead of showing an error.
+  if (e?.name === 'NeedsAuthenticationError') throw e;
   console.error(e);
   const reason = e.status === 401 ? 'Open the LedgerLens panel on any issue once to allow access, then try again.' : e.status === 404 ? 'That issue does not exist or you cannot see it.' : e.status === 403 ? 'You do not have permission to do that.' : e.message;
   return { ok: false, error: reason };
@@ -157,11 +159,12 @@ const spend = new Resolver();
 spend.define('overview', async ({ context }) => {
   try {
     const projectKey = context?.extension?.project?.key;
-    const [audit, records, settings, canAdmin, roles] = await Promise.all([
-      service.audit(projectKey),
-      store.listRecords(projectKey).catch(() => []),
+    const records = await store.listRecords(projectKey).catch(() => []);
+    const known = Object.fromEntries(records.map((r) => [r.issueKey, r]));
+    const [audit, settings, canAdmin, roles] = await Promise.all([
+      service.audit(projectKey, 100, { known }),
       store.getSettings().catch(() => null),
-      jira.canAdminProject(projectKey).catch(() => false),
+      jira.canAdminProject(projectKey, context?.accountId).catch((e) => { if (e?.name === 'NeedsAuthenticationError') throw e; return false; }),
       service.approverRoles().catch(() => []),
     ]);
     const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
@@ -190,7 +193,7 @@ spend.define('overview', async ({ context }) => {
 spend.define('setAutopilot', async ({ payload, context }) => {
   try {
     const projectKey = context?.extension?.project?.key;
-    if (!(await jira.canAdminProject(projectKey))) return { ok: false, error: 'Only a project admin can switch Autopilot on or off.' };
+    if (!(await jira.canAdminProject(projectKey, context?.accountId))) return { ok: false, error: 'Only a project admin can switch Autopilot on or off.' };
     const settings = await store.getSettings().catch(() => null);
     const current = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS).filter((p) => p !== projectKey);
     const projects = payload?.on ? [...current, projectKey] : current;
@@ -204,7 +207,7 @@ spend.define('setAutopilot', async ({ payload, context }) => {
 spend.define('saveApprovers', async ({ payload, context }) => {
   try {
     const projectKey = context?.extension?.project?.key;
-    if (!(await jira.canAdminProject(projectKey))) return { ok: false, error: 'Only a project admin can change approvers.' };
+    if (!(await jira.canAdminProject(projectKey, context?.accountId))) return { ok: false, error: 'Only a project admin can change approvers.' };
     const settings = (await store.getSettings().catch(() => null)) || {};
     const approvers = {};
     for (const [role, id] of Object.entries(payload?.approvers || {})) if (typeof id === 'string' && id) approvers[String(role)] = id;
@@ -222,7 +225,7 @@ spend.define('saveApprovers', async ({ payload, context }) => {
 spend.define('catchUp', async ({ context }) => {
   try {
     const projectKey = context?.extension?.project?.key;
-    if (!(await jira.canAdminProject(projectKey))) return { ok: false, error: 'Only a project admin can do this.' };
+    if (!(await jira.canAdminProject(projectKey, context?.accountId))) return { ok: false, error: 'Only a project admin can do this.' };
     const started = Date.now();
     const [open, records] = await Promise.all([jira.asApp.openProjectIssues(projectKey, 50), store.listRecords(projectKey).catch(() => [])]);
     const recById = new Map(records.map((r) => [r.issueKey, r.issueId]));

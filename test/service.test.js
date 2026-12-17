@@ -106,3 +106,15 @@ test('a project without a Labels field still gets the review, with the verdict s
   assert.match(out.labelNote, /issue property/);
   assert.equal(jira.properties['FIN-2'].verdict, 'escalate');
 });
+
+test('withKnownFacts reuses an amount read at review time, and never overwrites a parsed one', async () => {
+  const { withKnownFacts } = await import('../src/core/service.js');
+  const req = { amount: null, currency: null, category: null };
+  const rec = { amount: 1100, currency: 'GBP', category: { key: 'meals', label: 'Meals' } };
+  const out = withKnownFacts(req, rec);
+  assert.equal(out.amount, 1100);
+  assert.equal(out.currency, 'GBP');
+  assert.equal(out.category.key, 'meals');
+  assert.equal(withKnownFacts({ amount: 50, currency: 'USD', category: null }, rec).amount, 50);
+  assert.equal(withKnownFacts(req, undefined), req);
+});

@@ -11,6 +11,18 @@ export const VERDICT_LABELS = {
   [VERDICT.BLOCKED]: 'lens-blocked',
 };
 
+/** Fill gaps in a parsed request from facts saved at its last review. */
+export function withKnownFacts(req, rec) {
+  if (!rec) return req;
+  const out = { ...req };
+  if (out.amount == null && typeof rec.amount === 'number' && rec.amount > 0) {
+    out.amount = rec.amount;
+    out.currency = rec.currency || 'USD';
+  }
+  if (!out.category && rec.category?.key) out.category = rec.category;
+  return out;
+}
+
 export function createService(deps) {
   const { jira, loadPolicy, llmExtract } = deps;
 
@@ -117,11 +129,13 @@ export function createService(deps) {
   }
 
   /** Every request raised in the project in the last 60 days, checked. Feeds Spend Control. */
-  async function audit(projectKey, max = 100) {
+  async function audit(projectKey, max = 100, { known = {} } = {}) {
     if (!projectKey) throw new Error('No project given.');
     const policy = await loadPolicy();
     const issues = await jira.recentProjectIssues(projectKey, 60, max);
-    const all = issues.map((i) => extractRequest(i, policy.index.matrix));
+    // Facts the LLM read when the request was first reviewed (a loosely written amount,
+    // like "about eleven hundred pounds") are reused, so Spend Control and the review agree.
+    const all = issues.map((i) => withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key]));
     const results = issues.map((issue, n) => {
       const r = evaluateRequest(all[n], policy.index, policy.retriever, { others: all });
       return {

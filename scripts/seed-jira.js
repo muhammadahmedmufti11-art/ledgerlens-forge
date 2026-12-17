@@ -5,7 +5,7 @@ import { DEMO_REQUESTS, LIVE_REQUEST } from '../demo/requests.js';
 import { call, requireEnv } from './atlassian-http.js';
 
 requireEnv();
-const { PROJECT_KEY = 'FIN', PROJECT_NAME = 'Finance Requests', ISSUE_TYPE = 'Task', SEED_ONLY } = process.env;
+const { PROJECT_KEY = 'FIN', PROJECT_NAME = 'Finance Requests', ISSUE_TYPE = 'Task', SEED_ONLY, SUMMARY_SUFFIX = '' } = process.env;
 const adf = (s) => ({ type: 'doc', version: 1, content: s.split('\n').map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] })) });
 
 let project = null;
@@ -36,6 +36,19 @@ if (!project) {
   if (!made) throw new Error(`Could not create Jira project ${PROJECT_KEY}`);
 }
 
+// Autopilot reads the policy through Confluence search, which indexes new pages after a short
+// delay. Wait until the labelled pages show up so the first reviews cite them, not the sample.
+const label = process.env.POLICY_LABEL || 'finance-policy';
+for (let i = 0; i < 24; i++) {
+  const found = await call(`/wiki/rest/api/search?cql=${encodeURIComponent(`type = page AND label = "${label}"`)}&limit=5`).catch(() => null);
+  if (found?.results?.length) {
+    console.log(`Confluence search finds ${found.results.length} policy page(s).`);
+    break;
+  }
+  if (i === 23) console.log('Confluence search still finds no policy pages; reviews may use the sample policy.');
+  else await new Promise((r) => setTimeout(r, 5000));
+}
+
 // Skip requests that already exist (matched by summary), so the script can be re-run safely.
 const existing = await call('/rest/api/3/search/jql', {
   method: 'POST',
@@ -47,13 +60,14 @@ const only = SEED_ONLY ? new Set(SEED_ONLY.split(',').map((n) => Number(n))) : n
 // Request 10 is the one raised live in the video; it is only created when SEED_ONLY names it.
 for (const [i, r] of [...DEMO_REQUESTS, LIVE_REQUEST].entries()) {
   if (only ? !only.has(i + 1) : i >= DEMO_REQUESTS.length) continue;
-  if (have.has(r.summary)) {
-    console.log(`exists  ${r.summary}`);
+  const summary = r.summary + SUMMARY_SUFFIX; // a suffix lets a QA run raise the same request again
+  if (have.has(summary)) {
+    console.log(`exists  ${summary}`);
     continue;
   }
   const body = await call('/rest/api/3/issue', {
     method: 'POST',
-    body: JSON.stringify({ fields: { project: { key: PROJECT_KEY }, issuetype: { name: ISSUE_TYPE }, summary: r.summary, description: adf(r.description) } }),
+    body: JSON.stringify({ fields: { project: { key: PROJECT_KEY }, issuetype: { name: ISSUE_TYPE }, summary, description: adf(r.description) } }),
   });
   for (const name of r.attachments || []) {
     const form = new FormData();
@@ -65,6 +79,6 @@ for (const [i, r] of [...DEMO_REQUESTS, LIVE_REQUEST].entries()) {
       console.warn(`  attachment ${name} failed: ${e.status}`);
     }
   }
-  console.log(`${body.key}  ${r.summary}  (expected: ${r.expect})`);
+  console.log(`${body.key}  ${summary}  (expected: ${r.expect})`);
   await new Promise((s) => setTimeout(s, 1500)); // keeps "created" times in order for the duplicate check
 }

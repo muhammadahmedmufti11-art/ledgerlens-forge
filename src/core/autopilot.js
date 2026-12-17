@@ -21,7 +21,7 @@ export function autopilotProjects(settings, envList) {
  *   store: getSettings, claim, putRecord
  */
 export function createAutopilot({ service, jira, store, now = () => Date.now(), envProjects = '' }) {
-  async function run(issueKey, projectKey) {
+  async function run(issueKey, projectKey, { catchUp = false } = {}) {
     const settings = await store.getSettings().catch(() => null);
     const projects = autopilotProjects(settings, envProjects);
     const project = projectKey || issueKey.split('-')[0];
@@ -60,8 +60,9 @@ export function createAutopilot({ service, jira, store, now = () => Date.now(), 
       }
     }
 
-    const seconds = Number.isFinite(created) ? Math.max(1, Math.round((now() - created) / 1000)) : null;
-    const posted = await service.postReview(issueKey, { result, autopilot: { seconds, links, assignedTo } });
+    // A catch-up review of a request raised before Autopilot was on has no meaningful speed.
+    const seconds = !catchUp && Number.isFinite(created) ? Math.max(1, Math.round((now() - created) / 1000)) : null;
+    const posted = await service.postReview(issueKey, { result, autopilot: { seconds, links, assignedTo, catchUp } });
     const record = {
       issueKey,
       projectKey: project,
@@ -79,6 +80,7 @@ export function createAutopilot({ service, jira, store, now = () => Date.now(), 
       assignedTo,
       evidence: result.evidence || [],
       reviewedBy: 'autopilot',
+      catchUp,
       createdAt: result.created,
       checkedAt: new Date(now()).toISOString(),
       seconds,

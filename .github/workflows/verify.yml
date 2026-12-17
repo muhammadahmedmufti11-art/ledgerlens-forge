@@ -11,10 +11,16 @@ on:
         type: choice
         options: [development, production]
         default: development
-      raise_live:
-        description: Raise the live demo request (FIN-10) first, then wait for Autopilot
+      qa_request:
+        description: Raise a test request in the QA sandbox project first (never touches FIN), then wait for Autopilot
         type: boolean
         default: false
+      qa_which:
+        description: Which demo requests to raise in QA (1-10, comma list)
+        default: '1,2,3,4,5,6,7,8,9,10'
+      qa_suffix:
+        description: Text added to each QA summary so a request can be raised again
+        default: ''
 permissions:
   contents: read
 concurrency: forge
@@ -34,10 +40,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Raise the live request
-        if: ${{ inputs.raise_live }}
-        run: SEED_ONLY=10 node scripts/seed-jira.js && sleep 150
+      - name: Raise a QA request
+        if: ${{ inputs.qa_request }}
+        run: PROJECT_KEY=QA PROJECT_NAME="LedgerLens QA" SEED_ONLY="${{ inputs.qa_which }}" SUMMARY_SUFFIX="${{ inputs.qa_suffix }}" node scripts/seed-jira.js && sleep 120
       - run: node scripts/verify-jira.js
+      - if: ${{ inputs.qa_request }}
+        run: PROJECT_KEY=QA node scripts/verify-jira.js
       - run: npm install -g @forge/cli@16
       - run: forge settings set usage-analytics false
       - name: App logs (last hour)

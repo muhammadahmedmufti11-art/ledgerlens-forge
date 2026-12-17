@@ -46,6 +46,9 @@ jobs:
       - run: npm install -g @forge/cli@16
       - run: forge settings set usage-analytics false
       - run: forge lint --non-interactive -e "$ENVIRONMENT"
+      - name: Turn Autopilot on for the demo project and the QA sandbox (development only)
+        if: ${{ inputs.environment == 'development' }}
+        run: forge variables set --non-interactive -e "$ENVIRONMENT" AUTOPILOT_PROJECTS "FIN,QA"
       - run: forge deploy --non-interactive -e "$ENVIRONMENT"
       - name: Pick the site
         run: |
@@ -87,6 +90,8 @@ jobs:
           ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN || secrets.FORGE_API_TOKEN }}
           SEED_ONLY: ${{ inputs.seed_only }}
         run: |
+          # Give a fresh install's issue-created trigger time to go live, so Autopilot sees every demo request.
+          sleep 60
           export ATLASSIAN_SITE="$SITE"
           npm run seed:confluence
           npm run seed:jira

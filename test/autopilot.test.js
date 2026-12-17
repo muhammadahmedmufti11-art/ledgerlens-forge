@@ -120,3 +120,16 @@ test('free-text requests are read without a template', async () => {
   assert.equal(r.justification, 'customer calls');
   assert.equal(r.amount, 340);
 });
+
+test('A catch-up review says so, and claims no speed', async () => {
+  const { jira, store, ap } = setup();
+  const out = await ap.run('FIN-1', 'FIN', { catchUp: true });
+  assert.equal(out.reviewed, true);
+  assert.equal(out.record.seconds, null);
+  assert.equal(out.record.catchUp, true);
+  const text = JSON.stringify(jira.comments[0].body);
+  assert.match(text, /reviewed this open request when it was switched on/);
+  assert.doesNotMatch(text, /seconds after it was raised/);
+  const stats = buildStats([], Object.values(store.records));
+  assert.equal(stats.tiles.autopilot.medianSeconds, null);
+});

@@ -235,8 +235,10 @@ export function reviewAdf(result, { autopilot = null } = {}) {
   const facts = `${amount}${r.category ? ` · ${r.category}` : ''}${r.vendor ? ` · ${r.vendor}` : ''}`;
   const content = [];
   if (autopilot) {
-    const when = autopilot.seconds != null ? ` ${autopilot.seconds} seconds after it was raised` : '';
-    content.push(p(t(`🤖 LedgerLens Autopilot reviewed this request${when}, before anyone opened it.`, [{ type: 'em' }])));
+    const line = autopilot.catchUp
+      ? '🤖 LedgerLens Autopilot reviewed this open request when it was switched on for this project.'
+      : `🤖 LedgerLens Autopilot reviewed this request${autopilot.seconds != null ? ` ${autopilot.seconds} seconds after it was raised` : ''}, before anyone opened it.`;
+    content.push(p(t(line, [{ type: 'em' }])));
   }
   content.push({ type: 'panel', attrs: { panelType }, content: [p(...headline), p(t(facts))] });
   if (result.verdict === 'ready' || result.verdict === 'escalate') content.push(p(t('Approver: ', [{ type: 'strong' }]), t(result.approver)));

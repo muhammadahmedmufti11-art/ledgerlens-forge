@@ -11,6 +11,7 @@ import ForgeReconciler, {
   Link,
   Lozenge,
   SectionMessage,
+  SectionMessageAction,
   Spinner,
   Stack,
   StackBarChart,
@@ -166,6 +167,20 @@ function App() {
     else setState({ ...state, toggleError: res.error });
   };
 
+  // Review the open requests raised before Autopilot was on, a few at a time.
+  const catchUp = async () => {
+    setState((s) => ({ ...s, catching: true, toggleError: null }));
+    for (let i = 0; i < 30; i++) {
+      const res = await invoke('catchUp');
+      if (!res.ok) {
+        setState((s) => ({ ...s, catching: false, toggleError: res.error }));
+        return;
+      }
+      if (!res.remaining || !res.reviewed) break;
+    }
+    setState({ loading: false, ...(await invoke('overview')) });
+  };
+
   if (state.loading) return <Spinner label="Checking this project's requests against your finance policy" />;
   if (!state.ok) {
     return (
@@ -239,6 +254,20 @@ function App() {
       {state.toggleError && (
         <SectionMessage appearance="warning">
           <Text>{state.toggleError}</Text>
+        </SectionMessage>
+      )}
+
+      {state.autopilotOn && state.canAdmin && state.unreviewed > 0 && (
+        <SectionMessage
+          appearance="information"
+          title={`${plural(state.unreviewed, 'open request')} raised before Autopilot was on`}
+          actions={[
+            <SectionMessageAction key="catch" onClick={catchUp}>
+              {state.catching ? 'Reviewing…' : 'Review them now'}
+            </SectionMessageAction>,
+          ]}
+        >
+          <Text>Autopilot reviews new requests as they come in. It can also review these now, with the same cited comment, labels and links.</Text>
         </SectionMessage>
       )}
 

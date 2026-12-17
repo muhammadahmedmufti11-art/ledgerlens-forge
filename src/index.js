@@ -165,9 +165,11 @@ spend.define('overview', async ({ context }) => {
       service.approverRoles().catch(() => []),
     ]);
     const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
+    const reviewed = new Set(records.map((r) => r.issueKey));
     return {
       ok: true,
       projectKey,
+      unreviewed: audit.results.filter((r) => r.open && !reviewed.has(r.issueKey)).length,
       autopilotOn: projects.includes(projectKey),
       canAdmin,
       policySource: audit.policySource,
@@ -210,6 +212,29 @@ spend.define('saveApprovers', async ({ payload, context }) => {
     const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
     await store.setSettings({ ...settings, projects, approvers });
     return { ok: true, approvers };
+  } catch (e) {
+    return failure(e);
+  }
+});
+
+// Catch up: review open requests raised before Autopilot was on. A few per call, so each
+// call stays well inside the function time limit; the page calls again until none are left.
+spend.define('catchUp', async ({ context }) => {
+  try {
+    const projectKey = context?.extension?.project?.key;
+    if (!(await jira.canAdminProject(projectKey))) return { ok: false, error: 'Only a project admin can do this.' };
+    const started = Date.now();
+    const [open, records] = await Promise.all([jira.asApp.openProjectIssues(projectKey, 50), store.listRecords(projectKey).catch(() => [])]);
+    const done = new Set(records.map((r) => r.issueKey));
+    const todo = open.map((i) => i.key).filter((k) => !done.has(k)).reverse(); // oldest first
+    let reviewed = 0;
+    for (const key of todo) {
+      if (reviewed >= 3 || Date.now() - started > 12000) break;
+      const out = await autopilot.run(key, projectKey, { catchUp: true });
+      if (out.reviewed) reviewed++;
+      else done.add(key);
+    }
+    return { ok: true, reviewed, remaining: Math.max(0, todo.length - reviewed - todo.filter((k) => done.has(k)).length) };
   } catch (e) {
     return failure(e);
   }

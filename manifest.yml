@@ -2,7 +2,9 @@ modules:
   rovo:agent:
     - key: ledgerlens-agent
       name: LedgerLens Finance Reviewer
-      description: "Checks expense and purchase requests against your Confluence finance policy, cites the clauses, catches duplicates and split purchases, and tells you who must approve."
+      description: "Checks expense and purchase requests against your Confluence
+        finance policy, cites the clauses, catches duplicates and split
+        purchases, and tells you who must approve."
       icon: resource:static;ledgerlens.svg
       prompt: |
         You are LedgerLens, a finance operations reviewer that works inside Jira, Jira Service Management and Confluence.
@@ -31,7 +33,8 @@ modules:
         - Which requests in this project need attention?
         - What is the approval limit for software?
         - Is this a duplicate of an earlier claim?
-      followUpPrompt: Suggest up to three short follow-up questions a finance approver would ask next.
+      followUpPrompt: Suggest up to three short follow-up questions a finance approver
+        would ask next.
       actions:
         - check-expense-request
         - search-finance-policy
@@ -44,46 +47,59 @@ modules:
       name: Check expense request
       function: checkExpenseRequest
       actionVerb: GET
-      description: "Checks one Jira expense or purchase request against the finance policy and approval matrix. Returns the verdict, required approver, cited checks and duplicates. Use for any specific request or the issue being viewed."
+      description: "Checks one Jira expense or purchase request against the finance
+        policy and approval matrix. Returns the verdict, required approver,
+        cited checks and duplicates. Use for any specific request or the issue
+        being viewed."
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: false
-          description: "The request's Jira issue key, like FIN-12. Leave empty to use the issue the user is viewing."
+          description: "The request's Jira issue key, like FIN-12. Leave empty to use the
+            issue the user is viewing."
     - key: search-finance-policy
       name: Search finance policy
       function: searchFinancePolicy
       actionVerb: GET
-      description: "Searches the finance policy pages in Confluence. Returns the best passages with page, section and link, plus approval limits for any spend category named. Use for any policy question."
+      description: "Searches the finance policy pages in Confluence. Returns the best
+        passages with page, section and link, plus approval limits for any spend
+        category named. Use for any policy question."
       inputs:
         question:
           title: Question
           type: string
           required: true
-          description: "The policy question in the user's words, for example \"hotel limit in London\"."
+          description: "The policy question in the user's words, for example \"hotel limit
+            in London\"."
     - key: find-duplicate-requests
       name: Find duplicate requests
       function: findDuplicateRequests
       actionVerb: GET
-      description: "Finds earlier requests in the same project from the last 60 days with the same vendor and amount, and split purchases that together cross an approval limit."
+      description: "Finds earlier requests in the same project from the last 60 days
+        with the same vendor and amount, and split purchases that together cross
+        an approval limit."
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: false
-          description: "The request's Jira issue key. Leave empty to use the issue the user is viewing."
+          description: "The request's Jira issue key. Leave empty to use the issue the
+            user is viewing."
     - key: triage-requests
       name: Triage open requests
       function: triageRequests
       actionVerb: GET
-      description: "Checks every open request in a Jira project and returns them by urgency: outside policy, missing information, needs senior approval, then ready. Use when asked what needs attention."
+      description: "Checks every open request in a Jira project and returns them by
+        urgency: outside policy, missing information, needs senior approval,
+        then ready. Use when asked what needs attention."
       inputs:
         projectKey:
           title: Project key
           type: string
           required: false
-          description: "The Jira project key, like FIN. Leave empty to use the current project."
+          description: "The Jira project key, like FIN. Leave empty to use the current
+            project."
         maxResults:
           title: Maximum requests
           type: integer
@@ -93,13 +109,16 @@ modules:
       name: Post policy review
       function: postPolicyReview
       actionVerb: UPDATE
-      description: "Posts the policy review as a comment on the request issue and sets a lens- verdict label. Only use when the user explicitly asks to post or share the review on the issue."
+      description: "Posts the policy review as a comment on the request issue and sets
+        a lens- verdict label. Only use when the user explicitly asks to post or
+        share the review on the issue."
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: false
-          description: "The request's Jira issue key. Leave empty to use the issue the user is viewing."
+          description: "The request's Jira issue key. Leave empty to use the issue the
+            user is viewing."
 
   # Preview module: exposes the read-only checks as MCP tools for Rovo Studio agents and
   # external MCP clients (an admin turns on external exposure per site). Posting stays in the agent.
@@ -177,7 +196,7 @@ app:
       required: false
   runtime:
     name: nodejs24.x
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/04990cc6-b514-45be-8392-57186ff12562
 
 permissions:
   scopes:

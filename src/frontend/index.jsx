@@ -13,6 +13,7 @@ import ForgeReconciler, {
   Stack,
   Strong,
   Text,
+  User,
   xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
@@ -33,7 +34,7 @@ const STATUS_UI = {
 
 const card = xcss({
   padding: 'space.100',
-  borderRadius: 'border.radius',
+  borderRadius: 'radius.medium',
   borderColor: 'color.border',
   borderStyle: 'solid',
   borderWidth: 'border.width',
@@ -45,10 +46,10 @@ function money(amount, currency) {
 }
 
 const quote = xcss({
-  paddingInlineStart: 'space.150',
-  borderInlineStartWidth: 'border.width.outline',
-  borderInlineStartStyle: 'solid',
-  borderInlineStartColor: 'color.border.bold',
+  paddingLeft: 'space.150',
+  borderLeftWidth: 'border.width.selected',
+  borderLeftStyle: 'solid',
+  borderLeftColor: 'color.border.bold',
 });
 
 // Where the request goes next, as a path the approver can read at a glance.
@@ -167,6 +168,12 @@ function App() {
       </Box>
 
       <ProgressTracker label="Approval path" items={approvalPath(r)} />
+      {state.approverAccountId && (r.verdict === 'escalate' || r.verdict === 'blocked') && (
+        <Inline space="space.100" alignBlock="center">
+          <Text color="color.text.subtle">{`${r.approver}:`}</Text>
+          <User accountId={state.approverAccountId} />
+        </Inline>
+      )}
 
       {problems.length > 0 && (
         <Stack space="space.100">

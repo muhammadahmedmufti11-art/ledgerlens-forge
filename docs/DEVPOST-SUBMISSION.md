@@ -12,7 +12,7 @@ Paste each section into the matching Devpost field. Fill the three [brackets] af
 
 **Installation link:** [paste the link from the Forge developer console > your app > Distribution]
 
-**Note for judges:** install on a site that has Rovo to see the agent and MCP tools. Autopilot is on for a project with the key FIN; for any other project, open Spend Control in the project sidebar and switch Autopilot on (project admins only). Then raise a request such as "Hardware, $340, Dell, webcam" and open it a few seconds later. With no `finance-policy` pages, LedgerLens runs on a built-in sample policy and says so.
+**Note for judges:** install on a site that has Rovo to see the agent and MCP tools. Autopilot is on for a project with the key FIN; for any other project, open Spend Control in the project sidebar and switch Autopilot on (project admins only). Then raise a request such as "Need a new Dell webcam, $340, for customer calls" and open it once the LedgerLens comment appears (Autopilot events usually arrive within a minute). To see routing, pick approvers on Spend Control > Approvers first. With no `finance-policy` pages, LedgerLens runs on a built-in sample policy and says so.
 
 **Demo video:** [YouTube link, public, under 5 minutes]
 
@@ -20,7 +20,7 @@ Paste each section into the matching Devpost field. Fill the three [brackets] af
 
 ---
 
-LedgerLens reviews every spend request the moment it lands in Jira. Before a human opens it, it has checked the request against your own Confluence policy, cited the clause, caught duplicates and split purchases, and routed it to the right approver. Industry data (GBTA) puts a manual expense check at 20 minutes and $58, with about one in five reports sent back for fixes. LedgerLens does the check in seconds, so finance only decides.
+LedgerLens reviews every spend request the moment it lands in Jira. Before a human opens it, it has checked the request against your own Confluence policy, cited the clause, caught duplicates and split purchases, and routed it to the right approver. A 2015 GBTA survey put a manual expense-report check at about 20 minutes and $58, with about one in five reports sent back for fixes. LedgerLens does the check in seconds, so finance only decides.
 
 ## Inspiration
 
@@ -34,9 +34,10 @@ The policy already exists and the requests are already in Jira. We wanted someth
 - posts a review comment with the verdict, the approver and every finding linked to its policy clause;
 - sets a `lens-*` verdict label that queues, filters and Automation can use;
 - links the request to the original it duplicates, or to the other parts of a split purchase;
+- assigns it to the person an admin mapped to the approver role the policy names (for example, IT Director);
 - records the result for Spend Control.
 
-**Spend Control**, a Jira project page for the finance lead: money held before payment (duplicates and over-cap requests), split purchases caught, median time from request to verdict, a chart of where requests stand, spend by category, and one list of what still needs a person. Project admins switch Autopilot on or off here.
+**Spend Control**, a Jira project page for the finance lead: money held before payment (duplicates and over-cap requests), split purchases caught, median time from request to verdict, a chart of where requests stand, spend by category, and one list of what still needs a person. An **audit trail** records every review with the Confluence page and version it was checked against, which is the evidence internal-controls and SOX audits ask for. Project admins switch Autopilot on or off and map approver roles to people here.
 
 **The issue panel** shows the same check on every request: the amount, the approval path (raised, policy check, the named approver, finance pays), the quoted policy clause behind each problem, "Check again" to re-read the live policy, and "Post review to issue".
 
@@ -53,7 +54,7 @@ Under all of it:
 ## How we built it
 
 - **Forge**, with a `rovo:agent`, five `action` modules, a `rovo:mcp` server, a `trigger` on issue creation for Autopilot, a UI Kit `jira:projectPage` with charts for Spend Control, a UI Kit `jira:issuePanel`, Forge key-value storage, and the Forge `llm` module. It is Runs on Atlassian: no external servers and no egress.
-- **Policy index:** Confluence storage-format pages are split by heading into citable clause chunks, ranked with BM25 and finance-specific query expansion. The approval-matrix table is parsed into limits, approvers and receipt thresholds, and escalation sentences become tiers. Teams keep writing policy the way they already do.
+- **Policy index:** Confluence storage-format pages are split by heading into citable clause chunks, ranked with BM25 and finance-specific query expansion. The approval-matrix table is parsed into limits, approvers and receipt thresholds, and escalation sentences become tiers. Teams keep writing policy in Confluence; LedgerLens needs only a label and an approval-matrix table.
 - **Extraction:** deterministic first, for amount, currency, category, vendor, date, cost centre, purpose and receipts, because finance needs answers it can repeat. Forge LLM is called only when the rules can't read a field, such as "came to about eleven hundred pounds". The UI and the comment mark that field as read by AI.
 - **Permissions:** in the panel and the agent, issues are read as the user, so they see only what that person can see. Autopilot has no user, so it reads as the app, only in projects an admin switched on. Comments, labels and links are written as the app, and a retried event never reviews a request twice.
 - **Tests:** 32 automated tests cover the policy logic, Autopilot (split purchases, duplicates, retries, failed links), the Spend Control numbers, the full flow on ten demo requests, and the Jira and Confluence adapters against a mocked Forge API. GitHub Actions runs them on every push and deploys with the Forge CLI.
@@ -67,7 +68,7 @@ Under all of it:
 ## Accomplishments we're proud of
 
 - The review is done before anyone opens the request. In our demo, a $340 webcam that any manager would approve is caught as the third part of a $1,140 split purchase within seconds.
-- It works on any team's existing policy pages. Add a label and it's live.
+- It works on a team's existing policy pages: label them `finance-policy` and include an approval-matrix table.
 - Every verdict can be checked in one click, because it shows its sources.
 - It works on a fresh site too: with no policy pages it runs on a built-in sample policy and says so clearly.
 
@@ -78,7 +79,6 @@ The most useful thing an AI agent can do in finance is not to decide. It is to p
 ## What's next
 
 - Per-team policy overrides, with one matrix per department.
-- Assigning the named approver automatically once a team maps approver roles to people.
 - An Automation action, so teams can add their own steps after a LedgerLens verdict.
 - Publishing on the Atlassian Marketplace.
 
@@ -90,4 +90,4 @@ Atlassian Forge, Rovo agents, Rovo MCP, Forge LLMs, UI Kit, Jira REST API, Confl
 
 ## "How does your project meet the main technology requirement?"
 
-LedgerLens is a Forge app (Runs on Atlassian) that integrates with Jira and Jira Service Management, Confluence and Rovo. It adds a Rovo agent with five Forge actions, a `rovo:mcp` server exposing four of them as MCP tools, a Forge trigger that reviews each new request automatically, a UI Kit Jira project page (Spend Control) and issue panel, Forge key-value storage, Confluence REST reads of labelled policy pages, Jira REST reads and writes (comments, labels, issue links), and the Forge LLM module for field extraction.
+LedgerLens is a Forge app (Runs on Atlassian) that integrates with Jira, Confluence and Rovo. It adds a Rovo agent with five Forge actions, a `rovo:mcp` server exposing four of them as MCP tools, a Forge trigger that reviews each new request automatically, a UI Kit Jira project page (Spend Control) and issue panel, Forge key-value storage, Confluence REST reads of labelled policy pages, Jira REST reads and writes (comments, labels, issue links, assignee), and the Forge LLM module for field extraction.

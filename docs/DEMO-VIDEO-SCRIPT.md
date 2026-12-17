@@ -1,7 +1,7 @@
 # LedgerLens demo video script (about 4 minutes, limit 5:00)
 
 Record at 1080p with the browser zoomed to 110%. Hide bookmarks and other tabs. Speak slowly; judges usually watch the video first.
-Before recording: seed the FIN project (deploy job with "seed" ticked), wait a minute so Autopilot has reviewed FIN-1 to FIN-9, and have the request below ready to paste.
+Before recording: seed the FIN project (deploy job with "seed" ticked) and wait a few minutes so Autopilot has reviewed FIN-1 to FIN-9. On Spend Control > Approvers, pick yourself as IT Director and Finance controller and save. Have the request below ready to paste.
 
 Live request (raise it in scene 1):
 - Summary: `Webcam and headset`
@@ -25,15 +25,15 @@ Live request (raise it in scene 1):
 
 ## 2. The wow moment (0:25 to 0:55)
 
-**Screen:** open the new issue (FIN-10) about 10 seconds later. Scroll to the comment from LedgerLens, then the linked issues, then the label.
+**Screen:** wait until the LedgerLens comment appears (Autopilot events usually arrive within a minute; cut the wait out in editing). Open FIN-10 and scroll to the comment, the linked issues, the label and the assignee.
 
-**Say:** "Before anyone opened it, LedgerLens Autopilot had already reviewed it. It's Sara's third Dell order in ten days: a $420 monitor, a $380 dock, and now this. Together that's $1,140, so policy says the IT Director must approve, not her manager. It cited the clause, linked the other two requests, and labelled it for the IT Director's queue. Nobody clicked anything."
+**Say:** "Before anyone opened it, LedgerLens Autopilot had already reviewed it. It's the same requester's third Dell order in ten days: a $420 monitor, a $380 dock, and now this. Together that's $1,140, so policy says the IT Director must approve, not a line manager. It cited the clause, linked the other two requests, labelled it, and assigned it to the IT Director. Nobody clicked anything."
 
 ## 3. Why this matters (0:55 to 1:15)
 
 **Screen:** the LedgerLens panel on FIN-10: the amount, the approval path (Raised, Policy check, IT Director, Finance pays), and the quoted clause.
 
-**Say:** "Industry data puts a manual expense check at about 20 minutes and $58, and around one in five reports comes back for fixes. Split purchases like this one are exactly what a busy approver misses. LedgerLens checks every request in seconds against the company's own Confluence policy, so finance only has to decide."
+**Say:** "A 2015 GBTA survey put a manual expense-report check at about 20 minutes and $58, with about one in five reports sent back for fixes. Split purchases like this one are exactly what a busy approver misses. LedgerLens checks every request in seconds against the company's own Confluence policy, so finance only has to decide."
 
 ## 4. A duplicate, caught (1:15 to 1:45)
 
@@ -51,9 +51,9 @@ Live request (raise it in scene 1):
 
 ## 6. Spend Control (2:25 to 3:05)
 
-**Screen:** FIN project sidebar, Spend Control. Pause on the four tiles, then the two charts, then the "Needs a person" table. Point at the Autopilot switch.
+**Screen:** FIN project sidebar, Spend Control. Pause on the four tiles, then the two charts, then the "Needs a person" table. Point at the Autopilot switch. Then open the Audit trail tab, and briefly the Approvers tab.
 
-**Say:** "Spend Control is the finance lead's view of the whole project. $3,319 held before payment: a duplicate and a conference ticket over its cap. $1,140 in split purchases routed to a senior approver. A few seconds from request to verdict. And one list of what still needs a person, worst first. Autopilot is a switch a project admin turns on per project."
+**Say:** "Spend Control is the finance lead's view of the whole project. $3,319 held before payment: a duplicate and a conference ticket over its cap. $1,140 in split purchases routed to a senior approver. The time from request to verdict. And one list of what still needs a person, worst first. The audit trail records every review with the exact version of the policy page it was checked against, which is the evidence an auditor asks for. And an admin maps each approver role in the policy to a person, so Autopilot can route requests."
 
 ## 7. Ask Rovo (3:05 to 3:45)
 

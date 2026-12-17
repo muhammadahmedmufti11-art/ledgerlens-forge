@@ -91,9 +91,32 @@ test('Spend Control numbers add up on the demo data', async () => {
   assert.equal(s.tiles.duplicates.usd, 420);
   assert.equal(s.tiles.overCap.count, 1); // the $2,899 conference ticket
   assert.equal(s.tiles.heldUsd, 3319);
-  assert.ok(s.tiles.splits.count >= 1);
+  assert.equal(s.tiles.splits.count, 1);
+  assert.equal(s.tiles.splits.usd, 1140);
+  assert.deepEqual(s.splitGroups[0].issues, ['FIN-10', 'FIN-6', 'FIN-7']);
   assert.equal(s.tiles.autopilot.medianSeconds, 6);
   assert.equal(s.attention[0].verdict, 'blocked');
   assert.ok(s.byVerdict.reduce((n, v) => n + v.count, 0) === 10);
   assert.ok(s.byCategory.some((r) => r.category === 'Hardware'));
+});
+
+test('Autopilot assigns the request to the approver an admin mapped, and keeps policy evidence', async () => {
+  const { jira, store, ap } = setup({ projects: ['FIN'], approvers: { 'IT Director': 'acc-it-director' } });
+  jira.assigned = [];
+  jira.assignIssue = async (k, id) => { jira.assigned.push([k, id]); };
+  const out = await ap.run('FIN-10', 'FIN');
+  assert.deepEqual(jira.assigned, [['FIN-10', 'acc-it-director']]);
+  assert.equal(out.record.assignedTo, 'acc-it-director');
+  assert.match(JSON.stringify(jira.comments[0].body), /"type":"mention","attrs":\{"id":"acc-it-director"\}/);
+  assert.ok(out.record.evidence.some((e) => e.check === 'split' && e.page));
+  assert.equal(store.records['FIN-10'].reviewedBy, 'autopilot');
+});
+
+test('free-text requests are read without a template', async () => {
+  const { extractRequest } = await import('../src/core/extract.js');
+  const r = extractRequest({ key: 'X-1', fields: { summary: 'Need a new Dell webcam, $340, for customer calls' } }, index.matrix);
+  assert.equal(r.kind, 'purchase');
+  assert.equal(r.category.label, 'Hardware');
+  assert.equal(r.justification, 'customer calls');
+  assert.equal(r.amount, 340);
 });

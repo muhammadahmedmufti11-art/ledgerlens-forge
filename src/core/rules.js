@@ -92,7 +92,8 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
     if (req.kind === 'purchase') {
       add('receipt', req.hasReceipt ? 'pass' : 'info', req.hasReceipt ? 'Quote or invoice attached.' : 'This is a request to buy, so no receipt yet. Attach the receipt or invoice once paid.', 'receipt invoice required attach');
     } else if (row.receiptOver != null && amt > row.receiptOver && !req.hasReceipt) {
-      add('receipt', 'fail', `A receipt or invoice is required over ${fmt(row.receiptOver, cur)}, and none is attached.`, 'receipt invoice required attach');
+      const rule = row.receiptOver > 0 ? `over ${fmt(row.receiptOver, cur)}` : `for every ${row.category} expense`;
+      add('receipt', 'fail', `A receipt or invoice is required ${rule}, and none is attached.`, 'receipt invoice required attach');
     } else if (row.receiptOver != null) {
       add('receipt', 'pass', req.hasReceipt ? `Receipt attached (${req.receiptFiles.join(', ') || 'noted in request'}).` : `No receipt needed under ${fmt(row.receiptOver, cur)}.`);
     }

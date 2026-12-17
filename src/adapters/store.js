@@ -14,9 +14,14 @@ export async function putRecord(rec) {
 /** Claims an issue so a retried event does not review it twice. Returns false if already claimed. */
 export async function claim(issueKey) {
   const key = `claim:${issueKey}`;
-  if (await kvs.get(key)) return false;
-  await kvs.set(key, { at: new Date().toISOString() });
-  return true;
+  try {
+    // Fails if the key exists, so two deliveries of the same event cannot both claim it.
+    await kvs.set(key, { at: new Date().toISOString() }, { keyPolicy: 'FAIL_IF_EXISTS', ttl: { value: 30, unit: 'DAYS' } });
+    return true;
+  } catch (e) {
+    if (await kvs.get(key)) return false;
+    throw e;
+  }
 }
 
 export async function listRecords(projectKey, max = 300) {

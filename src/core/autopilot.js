@@ -22,7 +22,8 @@ export function autopilotProjects(settings, envList) {
  */
 export function createAutopilot({ service, jira, store, now = () => Date.now(), envProjects = '' }) {
   async function run(issueKey, projectKey) {
-    const projects = autopilotProjects(await store.getSettings().catch(() => null), envProjects);
+    const settings = await store.getSettings().catch(() => null);
+    const projects = autopilotProjects(settings, envProjects);
     const project = projectKey || issueKey.split('-')[0];
     if (!projects.includes(project)) return { skipped: 'Autopilot is off for this project' };
     if (!(await store.claim(issueKey))) return { skipped: 'Already reviewed' };
@@ -47,9 +48,20 @@ export function createAutopilot({ service, jira, store, now = () => Date.now(), 
       }
     }
 
-    const seconds = Number.isFinite(created) ? Math.max(1, Math.round((now() - created) / 1000)) : null;
-    const posted = await service.postReview(issueKey, { result, autopilot: { seconds, links } });
+    // Route it: if an admin mapped this approver role to a person, assign the request to them.
+    let assignedTo = null;
+    const approverId = settings?.approvers?.[result.approver];
+    if (approverId && (result.verdict === 'escalate' || result.verdict === 'blocked') && jira.assignIssue) {
+      try {
+        await jira.assignIssue(issueKey, approverId);
+        assignedTo = approverId;
+      } catch (e) {
+        console.warn(`Autopilot could not assign ${issueKey}: ${e.message}`);
+      }
+    }
 
+    const seconds = Number.isFinite(created) ? Math.max(1, Math.round((now() - created) / 1000)) : null;
+    const posted = await service.postReview(issueKey, { result, autopilot: { seconds, links, assignedTo } });
     const record = {
       issueKey,
       projectKey: project,
@@ -64,11 +76,19 @@ export function createAutopilot({ service, jira, store, now = () => Date.now(), 
       duplicateOf: dup ? dup.issueKey : null,
       split: result.split ? { total: result.split.total, limit: result.split.limit, issues: result.split.issues } : null,
       links: links.filter((l) => !l.failed).map((l) => ({ type: l.type, to: l.to })),
+      assignedTo,
+      evidence: result.evidence || [],
+      reviewedBy: 'autopilot',
       createdAt: result.created,
       checkedAt: new Date(now()).toISOString(),
       seconds,
     };
-    await store.putRecord(record);
+    try {
+      await store.putRecord(record);
+    } catch (e) {
+      e.commentPosted = true; // the review is on the issue; don't let a retry post it twice
+      throw e;
+    }
     return { reviewed: true, record, label: posted.label, labelNote: posted.labelNote };
   }
 

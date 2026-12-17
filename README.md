@@ -6,7 +6,7 @@ Built on Atlassian Forge for Codegeist 2026 (Apps for Specialized Industries: fi
 
 ## The problem
 
-Finance teams approve spend from Jira Service Management queues, but the rules live in Confluence pages nobody reads. Approvers re-check limits by hand, requesters get bounced for missing receipts days later, and duplicate or split claims slip through because no one compares requests side by side.
+Finance teams approve spend from Jira queues, but the rules live in Confluence pages nobody reads. Approvers re-check limits by hand, requesters get bounced for missing receipts days later, and duplicate or split claims slip through because no one compares requests side by side.
 
 ## Autopilot and Spend Control
 

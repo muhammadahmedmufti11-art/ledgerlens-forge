@@ -66,6 +66,7 @@ export function createService(deps) {
       reporter: issue.fields?.reporter?.displayName || null,
       projectKey,
       usdAmount: toUsd(result.request.amount, result.request.currency, policy.index.rates),
+      evidence: evidenceFor(result, policy),
       aiAssisted: req.aiAssisted || [],
       policySource: policy.source,
       policyNote: policy.note || null,
@@ -170,7 +171,33 @@ export function createService(deps) {
     return { projectKey, count: rows.length, policySource: policy.source, requests: rows };
   }
 
-  return { check, searchPolicy, postReview, triage, audit };
+  /** The approver roles the policy names, for mapping roles to people on Spend Control. */
+  async function approverRoles() {
+    const policy = await loadPolicy();
+    const roles = new Set();
+    for (const r of policy.index.matrix) if (r.approver) roles.add(r.approver);
+    for (const e of policy.index.escalations || []) roles.add(e.approver);
+    roles.add('Finance controller');
+    return [...roles];
+  }
+
+  return { check, searchPolicy, postReview, triage, audit, approverRoles };
+}
+
+/**
+ * The policy clauses a verdict rests on, with the Confluence page version that was read,
+ * so an auditor can see exactly which rule applied when the request was checked.
+ */
+export function evidenceFor(result, policy) {
+  const version = new Map((policy.index.pages || []).map((pg) => [pg.title, pg.version]));
+  const out = [];
+  for (const c of result.checks) {
+    if (!(c.status === 'fail' || c.status === 'warn' || c.id === 'approver')) continue;
+    const cite = c.citations?.[0];
+    if (!cite) continue;
+    out.push({ check: c.id, page: cite.page, section: cite.section, url: cite.url || '', version: version.get(cite.page) ?? null });
+  }
+  return out;
 }
 
 /** Converts to the policy currency (USD in the sample) with the policy's own rate table. */
@@ -225,6 +252,9 @@ export function reviewAdf(result, { autopilot = null } = {}) {
         return { type: 'listItem', content: [p(...parts)] };
       }),
   });
+  if (autopilot?.assignedTo) {
+    content.push(p(t('Assigned to ', [{ type: 'strong' }]), { type: 'mention', attrs: { id: autopilot.assignedTo } }, t(` (${result.approver}) for the decision.`)));
+  }
   if (autopilot?.links?.length) {
     content.push(p(t('Linked: ', [{ type: 'strong' }]), t(autopilot.links.map((l) => l.text).join('; ') + '.')));
   }

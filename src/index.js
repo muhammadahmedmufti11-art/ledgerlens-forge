@@ -88,11 +88,13 @@ const resolver = new Resolver();
 resolver.define('check', async ({ payload, context }) => {
   try {
     const key = context?.extension?.issue?.key;
-    const [result, autopilotRecord] = await Promise.all([
+    const [result, record, settings] = await Promise.all([
       service.check(key, { fresh: payload?.fresh === true }),
       store.getRecord(key).catch(() => null),
+      store.getSettings().catch(() => null),
     ]);
-    return { ok: true, result, autopilot: autopilotRecord };
+    const approverAccountId = settings?.approvers?.[result.approver] || null;
+    return { ok: true, result, autopilot: record?.reviewedBy === 'autopilot' ? record : null, approverAccountId };
   } catch (e) {
     return failure(e);
   }
@@ -100,7 +102,32 @@ resolver.define('check', async ({ payload, context }) => {
 
 resolver.define('post', async ({ context }) => {
   try {
-    return { ok: true, ...(await service.postReview(context?.extension?.issue?.key)) };
+    const key = context?.extension?.issue?.key;
+    const result = await service.check(key);
+    const out = await service.postReview(key, { result });
+    // Keep an audit record of manual reviews too (Autopilot's own record is left as it is).
+    if (!(await store.getRecord(key).catch(() => null))) {
+      await store
+        .putRecord({
+          issueKey: key,
+          projectKey: result.projectKey,
+          summary: result.summary,
+          verdict: result.verdict,
+          verdictLabel: result.verdictLabel,
+          approver: result.approver,
+          amount: result.request.amount,
+          currency: result.request.currency,
+          usdAmount: result.usdAmount ?? null,
+          category: result.request.category,
+          evidence: result.evidence || [],
+          createdAt: result.created,
+          checkedAt: new Date().toISOString(),
+          seconds: null,
+          reviewedBy: context?.accountId || 'user',
+        })
+        .catch((e) => console.warn('Audit record not saved:', e.message));
+    }
+    return { ok: true, ...out };
   } catch (e) {
     return failure(e);
   }
@@ -110,19 +137,16 @@ export const panelResolver = resolver.getDefinitions();
 
 // ---------- Autopilot (trigger on avi:jira:created:issue) ----------
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 export async function autopilotHandler(event) {
   const key = event?.issue?.key;
   if (!key) return;
-  // Files added on the create screen land a moment after the issue; give them time.
-  await sleep(6000);
   try {
     const out = await autopilot.run(key, event?.issue?.fields?.project?.key);
     console.log(`Autopilot ${key}:`, out.skipped || `${out.record.verdictLabel} in ${out.record.seconds}s`);
   } catch (e) {
     console.error(`Autopilot failed on ${key}:`, e);
-    await store.release(key).catch(() => {});
+    // Let a redelivered event try again, unless the review comment already went out.
+    if (!e.commentPosted) await store.release(key).catch(() => {});
   }
 }
 
@@ -133,11 +157,12 @@ const spend = new Resolver();
 spend.define('overview', async ({ context }) => {
   try {
     const projectKey = context?.extension?.project?.key;
-    const [audit, records, settings, canAdmin] = await Promise.all([
+    const [audit, records, settings, canAdmin, roles] = await Promise.all([
       service.audit(projectKey),
       store.listRecords(projectKey).catch(() => []),
       store.getSettings().catch(() => null),
       jira.canAdminProject(projectKey).catch(() => false),
+      service.approverRoles().catch(() => []),
     ]);
     const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
     return {
@@ -148,6 +173,12 @@ spend.define('overview', async ({ context }) => {
       policySource: audit.policySource,
       policyNote: audit.policyNote,
       stats: buildStats(audit.results, records),
+      roles,
+      approvers: settings?.approvers || {},
+      auditTrail: records
+        .filter((r) => r.checkedAt)
+        .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))
+        .slice(0, 100),
     };
   } catch (e) {
     return failure(e);
@@ -163,6 +194,22 @@ spend.define('setAutopilot', async ({ payload, context }) => {
     const projects = payload?.on ? [...current, projectKey] : current;
     await store.setSettings({ ...(settings || {}), projects });
     return { ok: true, autopilotOn: projects.includes(projectKey) };
+  } catch (e) {
+    return failure(e);
+  }
+});
+
+spend.define('saveApprovers', async ({ payload, context }) => {
+  try {
+    const projectKey = context?.extension?.project?.key;
+    if (!(await jira.canAdminProject(projectKey))) return { ok: false, error: 'Only a project admin can change approvers.' };
+    const settings = (await store.getSettings().catch(() => null)) || {};
+    const approvers = {};
+    for (const [role, id] of Object.entries(payload?.approvers || {})) if (typeof id === 'string' && id) approvers[String(role)] = id;
+    // Keep the project list as it is: autopilotProjects() falls back to the default when none was saved.
+    const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
+    await store.setSettings({ ...settings, projects, approvers });
+    return { ok: true, approvers };
   } catch (e) {
     return failure(e);
   }

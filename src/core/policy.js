@@ -130,7 +130,7 @@ export function buildPolicyIndex(pages) {
     if (matrix.length) break;
   }
   return {
-    pages: clean.map((p) => ({ id: String(p.id), title: decodeEntities(p.title), url: p.url || '' })),
+    pages: clean.map((p) => ({ id: String(p.id), title: decodeEntities(p.title), url: p.url || '', version: p.version ?? null, updated: p.updated ?? null })),
     chunks,
     matrix,
     escalations: parseEscalations(clean),

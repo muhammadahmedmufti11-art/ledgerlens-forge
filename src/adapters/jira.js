@@ -45,7 +45,7 @@ function makeJira(reader) {
   const openProjectIssues = (projectKey, max = 25) =>
     search(`project = "${projectKey}" AND statusCategory != Done ORDER BY created DESC`, Math.min(max, 50), `Listing open requests in ${projectKey}`);
 
-  return { getIssue, recentProjectIssues, openProjectIssues, addComment, setVerdictLabel, setVerdictProperty, linkIssues };
+  return { getIssue, recentProjectIssues, openProjectIssues, addComment, setVerdictLabel, setVerdictProperty, linkIssues, assignIssue };
 }
 
 export async function addComment(issueKey, adfBody) {
@@ -109,4 +109,15 @@ export async function canAdminProject(projectKey) {
   if (!res.ok) return false;
   const data = await res.json();
   return Boolean(data?.permissions?.ADMINISTER_PROJECTS?.havePermission);
+}
+
+/** Assigns the request to the approver an admin mapped on Spend Control. */
+export async function assignIssue(issueKey, accountId) {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/assignee`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accountId }),
+  });
+  if (!res.ok) throw new Error(`Assigning ${issueKey} failed (${res.status})`);
+  return true;
 }

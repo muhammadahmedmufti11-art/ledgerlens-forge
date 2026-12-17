@@ -29,7 +29,7 @@ async function fetchPolicyPages() {
       });
       if (!res.ok) return null;
       const p = await res.json();
-      return { id: p.id, title: p.title, url: base + (p._links?.webui || ''), body: p.body?.storage?.value || '' };
+      return { id: p.id, title: p.title, url: base + (p._links?.webui || ''), body: p.body?.storage?.value || '', version: p.version?.number ?? null, updated: p.version?.createdAt ?? null };
     })
   );
   return pages.filter(Boolean);

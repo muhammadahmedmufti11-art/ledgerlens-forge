@@ -5,6 +5,7 @@ import ForgeReconciler, {
   DynamicTable,
   EmptyState,
   Heading,
+  Button,
   Inline,
   Label,
   Link,
@@ -14,15 +15,21 @@ import ForgeReconciler, {
   Stack,
   StackBarChart,
   Strong,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
   Text,
   Toggle,
+  User,
+  UserPicker,
   xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 const tile = xcss({
   padding: 'space.200',
-  borderRadius: 'border.radius.200',
+  borderRadius: 'radius.medium',
   borderColor: 'color.border',
   borderStyle: 'solid',
   borderWidth: 'border.width',
@@ -30,6 +37,8 @@ const tile = xcss({
   flexGrow: 1,
   minWidth: '200px',
 });
+
+const panel = xcss({ paddingTop: 'space.200', width: '100%' });
 
 const LOZENGE = { blocked: 'removed', needs_info: 'moved', escalate: 'inprogress', ready: 'success' };
 
@@ -51,6 +60,92 @@ function Tile({ label, value, detail }) {
         )}
       </Stack>
     </Box>
+  );
+}
+
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+
+function AuditTrail({ rows }) {
+  if (!rows.length) {
+    return <EmptyState header="No reviews recorded yet" description="Autopilot and posted reviews are recorded here with the policy version they used." />;
+  }
+  const head = {
+    cells: [
+      { key: 'at', content: 'Checked', isSortable: true },
+      { key: 'req', content: 'Request', isSortable: true },
+      { key: 'verdict', content: 'Verdict', isSortable: true },
+      { key: 'rule', content: 'Policy it rests on' },
+      { key: 'by', content: 'Reviewed by' },
+    ],
+  };
+  const body = rows.map((r) => {
+    const ev = r.evidence?.[0];
+    const rule = ev ? `${ev.page} › ${ev.section}${ev.version ? ` (version ${ev.version})` : ''}` : 'No clause needed';
+    return {
+      key: r.issueKey,
+      cells: [
+        { key: Date.parse(r.checkedAt) || 0, content: when(r.checkedAt) },
+        { key: r.issueKey, content: <Link href={`/browse/${r.issueKey}`}>{`${r.issueKey} ${r.summary || ''}`}</Link> },
+        { key: r.verdict, content: <Lozenge appearance={LOZENGE[r.verdict]}>{r.verdictLabel}</Lozenge> },
+        { key: 'rule', content: ev?.url ? <Link href={ev.url} openNewTab>{rule}</Link> : rule },
+        {
+          key: 'by',
+          content:
+            r.reviewedBy === 'autopilot' ? (
+              <Text>{`Autopilot${r.seconds ? `, ${r.seconds} s after it was raised` : ''}`}</Text>
+            ) : (
+              <User accountId={r.reviewedBy} />
+            ),
+        },
+      ],
+    };
+  });
+  return (
+    <Stack space="space.100">
+      <Text color="color.text.subtle">
+        Every review, with the Confluence page and version it was checked against. Use it as evidence that spend controls ran on each request.
+      </Text>
+      <DynamicTable head={head} rows={body} rowsPerPage={10} />
+    </Stack>
+  );
+}
+
+function Approvers({ roles, approvers, canAdmin, onSave }) {
+  const [map, setMap] = useState(approvers || {});
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const save = async () => {
+    setSaving(true);
+    const res = await onSave(map);
+    setSaving(false);
+    setMsg(res.ok ? { ok: true, text: 'Saved. Autopilot assigns new requests that need these approvers.' } : { ok: false, text: res.error });
+  };
+  return (
+    <Stack space="space.200">
+      <Text color="color.text.subtle">
+        Your policy names these approvers. Pick the person for each, and Autopilot assigns each request that needs senior approval to them. Line-manager approvals stay with the team.
+      </Text>
+      {roles.map((role) => (
+        <UserPicker
+          key={role}
+          name={role}
+          label={role}
+          defaultValue={map[role]}
+          onChange={(u) => setMap({ ...map, [role]: u?.id || '' })}
+        />
+      ))}
+      {msg && (
+        <SectionMessage appearance={msg.ok ? 'success' : 'warning'}>
+          <Text>{msg.text}</Text>
+        </SectionMessage>
+      )}
+      <Inline>
+        <Button appearance="primary" onClick={save} isDisabled={!canAdmin || saving}>
+          {saving ? 'Saving…' : 'Save approvers'}
+        </Button>
+      </Inline>
+      {!canAdmin && <Text size="small" color="color.text.subtlest">Only a project admin can change approvers.</Text>}
+    </Stack>
   );
 }
 
@@ -147,6 +242,15 @@ function App() {
         </SectionMessage>
       )}
 
+      <Tabs id="spend-tabs">
+        <TabList>
+          <Tab>Overview</Tab>
+          <Tab>Audit trail</Tab>
+          <Tab>Approvers</Tab>
+        </TabList>
+        <TabPanel>
+          <Box xcss={panel}>
+            <Stack space="space.300">
       <Inline space="space.200" shouldWrap>
         <Tile label="Held before payment" value={usd(tiles.heldUsd)} detail={heldParts.join(', ') || 'Nothing held'} />
         <Tile
@@ -154,8 +258,8 @@ function App() {
           value={tiles.splits.count ? usd(tiles.splits.usd) : '0'}
           detail={tiles.splits.count ? `${plural(tiles.splits.count, 'group')} sent to a senior approver` : 'None found'}
         />
-        <Tile label="Time to verdict" value={speed} detail="Median for Autopilot reviews. By hand it takes about 20 minutes." />
-        <Tile label="Requests checked" value={String(tiles.checked)} detail={`About ${tiles.hoursSaved} finance hours of manual checking`} />
+        <Tile label="Time to verdict" value={speed} detail="Median for Autopilot reviews, from request raised to review posted." />
+        <Tile label="Requests checked" value={String(tiles.checked)} detail="Each one against the live Confluence policy" />
       </Inline>
 
       <Inline space="space.300" shouldWrap alignBlock="start">
@@ -183,8 +287,23 @@ function App() {
 
       <Stack space="space.100">
         <Heading size="small">{`Needs a person (${attention.length})`}</Heading>
-        <DynamicTable head={head} rows={rows} rowsPerPage={8} emptyView="Every open request is ready for its line manager." />
+        <DynamicTable head={head} rows={rows} rowsPerPage={8} emptyView={<Text>Every open request is ready for its line manager.</Text>} />
       </Stack>
+
+            </Stack>
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={panel}>
+            <AuditTrail rows={state.auditTrail || []} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={panel}>
+            <Approvers roles={state.roles || []} approvers={state.approvers} canAdmin={state.canAdmin} onSave={(approvers) => invoke('saveApprovers', { approvers })} />
+          </Box>
+        </TabPanel>
+      </Tabs>
 
       {state.policyNote && (
         <SectionMessage appearance="information">
@@ -197,7 +316,7 @@ function App() {
         </Text>
       )}
       <Text size="small" color="color.text.subtlest">
-        <Strong>Benchmark:</Strong> about 20 minutes and $58 to check one expense report by hand (GBTA, survey data from 2015).
+        <Strong>For comparison:</Strong> a 2015 GBTA survey put a manual expense-report check at about 20 minutes and $58.
       </Text>
     </Stack>
   );

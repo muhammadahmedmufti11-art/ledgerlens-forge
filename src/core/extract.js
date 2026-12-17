@@ -13,7 +13,7 @@ export const CATEGORY_HINTS = {
   travel: ['flight', 'airfare', 'hotel', 'lodging', 'uber', 'lyft', 'taxi', 'train', 'mileage', 'airbnb', 'trip', 'travel'],
   meals: ['meal', 'dinner', 'lunch', 'breakfast', 'restaurant', 'catering', 'food', 'coffee', 'client dinner', 'entertainment'],
   software: ['software', 'saas', 'subscription', 'license', 'licence', 'seat', 'figma', 'notion', 'slack', 'github', 'jetbrains', 'adobe', 'zoom', 'api credits'],
-  hardware: ['laptop', 'monitor', 'keyboard', 'macbook', 'headset', 'hardware', 'equipment', 'dock', 'phone', 'ipad'],
+  hardware: ['laptop', 'monitor', 'keyboard', 'macbook', 'headset', 'headphones', 'webcam', 'camera', 'microphone', 'mouse', 'charger', 'adapter', 'docking station', 'hardware', 'equipment', 'dock', 'phone', 'ipad', 'tablet', 'speaker'],
   training: ['course', 'training', 'conference', 'certification', 'workshop', 'book', 'udemy', 'coursera', 'ticket'],
   'office-supplies': ['office supplies', 'stationery', 'printer', 'paper', 'desk', 'chair', 'supplies'],
   marketing: ['ads', 'advertising', 'sponsorship', 'campaign', 'swag', 'event booth', 'marketing'],
@@ -91,6 +91,15 @@ function date(text) {
   return '';
 }
 
+// "Need a new webcam, $340, for customer calls" gives the purpose "customer calls".
+function purposeFromProse(text) {
+  const m = text.match(/\b(?:for|to support|needed for|so (?:that )?(?:I|we) can)\s+((?:the |our |my |a |an )?[a-z][a-z0-9'’ &/-]{5,80})/i);
+  if (!m) return '';
+  const p = m[1].trim().replace(/[ ,]+$/, '');
+  if (/^(approval|reimbursement|payment|review|the amount|a total)\b/i.test(p)) return '';
+  return p;
+}
+
 /**
  * @param {object} issue Jira REST issue ({key, fields:{summary, description, attachment, reporter, created, labels}})
  * @param {Array} matrix approval matrix rows from policy.js
@@ -101,10 +110,10 @@ export function extractRequest(issue, matrix = []) {
   const text = `${f.summary || ''}\n${description}`;
   const attachments = (f.attachment || []).map((a) => ({ filename: a.filename, mimeType: a.mimeType, size: a.size }));
   const receiptFiles = attachments.filter((a) => /receipt|invoice|bill|\.pdf$|image\//i.test(`${a.filename} ${a.mimeType}`));
-  const justification = field(text, ['business purpose', 'purpose', 'justification', 'reason', 'business reason', 'why']);
+  const justification = field(text, ['business purpose', 'purpose', 'justification', 'reason', 'business reason', 'why']) || purposeFromProse(text);
   const amt = money(text);
   // Purchase requests (approval before buying) don't have receipts yet; reimbursements must.
-  const purchaseWords = /\b(renew(?:al)?|purchase request|request to (?:buy|purchase)|need to (?:buy|purchase|order)|approval to|pre-?approval|quote|subscribe|upgrade|order|retainer|purchase order|PO)\b/i;
+  const purchaseWords = /\b(renew(?:al)?|purchase request|request to (?:buy|purchase)|(?:need|want|would like) (?:to (?:buy|purchase|order|get)|a|an|new)|please (?:buy|order|approve)|buy|approval to|pre-?approval|quote|subscribe|upgrade|order|retainer|purchase order|PO)\b/i;
   const reimburseWords = /\b(reimburse\w*|expense claim|claim|paid|spent|bought|purchased|receipt)\b/i;
   const kind = reimburseWords.test(text) || receiptFiles.length ? 'reimbursement' : purchaseWords.test(text) ? 'purchase' : 'reimbursement';
   return {

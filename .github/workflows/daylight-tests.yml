@@ -1,0 +1,24 @@
+name: Daylight tests
+on:
+  push:
+    paths: ['daylight/**', '.github/workflows/daylight-*.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: daylight
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: daylight/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Demo clinicians are not real NPIs
+        run: npm run check:npis

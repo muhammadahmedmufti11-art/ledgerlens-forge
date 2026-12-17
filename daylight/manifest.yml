@@ -1,0 +1,256 @@
+modules:
+  rovo:agent:
+    - key: daylight-agent
+      name: Daylight Sunshine Act Guard
+      description: "Checks planned payments to doctors and other clinicians before they happen: the NPI
+        registry, each person's state law, your HCP policy, fair market value and the CMS Open Payments
+        thresholds, so nothing reaches the public database that should not have been paid."
+      icon: resource:static;daylight.svg
+      prompt: |
+        You are Daylight, a pre-payment compliance guard for life sciences companies (drug and device makers).
+        You help field teams, medical affairs and compliance decide whether a planned transfer of value to a
+        health care professional (HCP) is allowed, and what it will look like in the CMS Open Payments database.
+
+        How you work:
+        1. When the user is on a request work item, or names one (like HCP-4), call check-hcp-engagement with its key.
+           When the user describes a plan in words ("Can I take Dr Okafor to dinner in Newark?"), call
+           check-hcp-engagement with the request text. Lead with the verdict (Blocked, Needs compliance review,
+           Clear to proceed), then only the findings that need action, each with its source exactly as returned.
+           If there is a per-person list, name each clinician whose own state law blocks the plan.
+        2. To confirm who a clinician is, call lookup-hcp with the NPI, or with first and last name and state.
+           Say that registry license states are self-reported, not a license check.
+        3. For "how much have we paid Dr X this year" or "is Dr X close to the reporting threshold", call
+           hcp-spend-ledger. Explain that once a clinician's yearly total passes the aggregate threshold,
+           every earlier small payment becomes reportable too.
+        4. For state questions ("what does Vermont allow?"), call state-rules.
+        5. For "what will we report to CMS", call open-payments-export and give the row count, total and due date.
+        6. Only call post-sunshine-review after the user clearly asks to post the review on the work item.
+
+        Rules:
+        - You are a decision aid, not legal counsel. Never say a payment is legal; say what the rules and the
+          company's policy say, and that Compliance decides.
+        - Never invent limits, thresholds or citations. Use only what the actions return.
+        - If the result says the demo clinicians are in use, say once that they are fictional test records.
+        - Keep answers short: verdict first, then at most five bullet points, then the per-person list if any.
+      conversationStarters:
+        - Check this request before we pay
+        - Can I take a New Jersey doctor to dinner?
+        - Is this clinician close to the Open Payments threshold?
+        - What does Vermont allow?
+        - What will we report to CMS this year?
+      followUpPrompt: Suggest up to three short follow-up questions a compliance manager would ask next.
+      actions:
+        - check-hcp-engagement
+        - lookup-hcp
+        - hcp-spend-ledger
+        - state-rules
+        - open-payments-export
+        - post-sunshine-review
+
+  action:
+    - key: check-hcp-engagement
+      name: Check HCP engagement
+      function: checkHcpEngagement
+      actionVerb: GET
+      description: "Checks a planned payment, meal, fee or gift to clinicians before it happens. Reads the
+        NPI registry, divides meals by everyone who ate, applies each person's state law, the company HCP
+        policy and fair market value rates, and the CMS Open Payments thresholds. Returns the verdict,
+        cited findings and a per-person list."
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: "The request's Jira work item key, like HCP-4. Leave empty to use the work item being
+            viewed, or when giving the request text instead."
+        request:
+          title: Request text
+          type: string
+          required: false
+          description: "The plan in words when there is no work item, with clinician names, NPIs if known,
+            place, date and amounts. Example: dinner for Dr. Daniel Okafor NPI 1900000021 in Newark, $60 a head."
+    - key: lookup-hcp
+      name: Look up clinician
+      function: lookupHcp
+      actionVerb: GET
+      description: "Looks up a clinician in the national NPI registry by NPI, or by name and state. Returns
+        name, credential, specialty, practice state, license states and whether they are a covered recipient
+        under the Sunshine Act."
+      inputs:
+        npi:
+          title: NPI
+          type: string
+          required: false
+          description: "The 10-digit National Provider Identifier."
+        firstName:
+          title: First name
+          type: string
+          required: false
+          description: "First name, when searching by name."
+        lastName:
+          title: Last name
+          type: string
+          required: false
+          description: "Last name, when searching by name."
+        state:
+          title: State
+          type: string
+          required: false
+          description: "Two-letter US state, when searching by name."
+    - key: hcp-spend-ledger
+      name: Clinician spend this year
+      function: hcpSpendLedger
+      actionVerb: GET
+      description: "Returns everything the company has paid or planned for one clinician in a program year,
+        which payments are reportable to CMS, how close they are to the aggregate threshold, and the state
+        laws that apply to them."
+      inputs:
+        npi:
+          title: NPI
+          type: string
+          required: true
+          description: "The clinician's NPI."
+        year:
+          title: Program year
+          type: integer
+          required: false
+          description: "Program year, like 2026. Defaults to this year."
+    - key: state-rules
+      name: State gift and disclosure rules
+      function: stateRules
+      actionVerb: GET
+      description: "Returns the state law on gifts, meals and payments to clinicians for a US state (Vermont,
+        Minnesota, Massachusetts, New Jersey, Connecticut, Nevada, California), or the list of states with
+        rules beyond the federal Sunshine Act."
+      inputs:
+        state:
+          title: State
+          type: string
+          required: false
+          description: "Two-letter US state. Leave empty for the list."
+    - key: open-payments-export
+      name: Open Payments preview
+      function: openPaymentsExport
+      actionVerb: GET
+      description: "Returns this program year's CMS Open Payments general payment lines from the ledger: row
+        count, recipients, total, the submission deadline and the first rows of the CSV."
+      inputs:
+        year:
+          title: Program year
+          type: integer
+          required: false
+          description: "Program year, like 2026. Defaults to this year."
+    - key: post-sunshine-review
+      name: Post Sunshine review
+      function: postSunshineReview
+      actionVerb: UPDATE
+      description: "Posts the review as a comment on the request work item and sets a daylight- verdict
+        label. Only use when the user explicitly asks to post the review."
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: "The request's work item key. Leave empty to use the one being viewed."
+
+  rovo:mcp:
+    - key: daylight-mcp
+      name: Daylight Sunshine Act Guard
+      tools:
+        - check-hcp-engagement
+        - lookup-hcp
+        - hcp-spend-ledger
+        - state-rules
+
+  jira:issuePanel:
+    - key: daylight-panel
+      resource: panel
+      resolver:
+        function: panel-resolver
+      render: native
+      title: Sunshine check
+      icon: resource:static;daylight.svg
+
+  jira:projectPage:
+    - key: daylight-desk
+      resource: desk
+      resolver:
+        function: desk-resolver
+      render: native
+      title: Sunshine Desk
+      icon: resource:static;daylight.svg
+
+  trigger:
+    - key: daylight-autopilot
+      function: autopilot
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+
+  function:
+    - key: checkHcpEngagement
+      handler: index.checkHcpEngagement
+    - key: lookupHcp
+      handler: index.lookupHcp
+    - key: hcpSpendLedger
+      handler: index.hcpSpendLedger
+    - key: stateRules
+      handler: index.stateRules
+    - key: openPaymentsExport
+      handler: index.openPaymentsExport
+    - key: postSunshineReview
+      handler: index.postSunshineReview
+    - key: panel-resolver
+      handler: index.panelResolver
+    - key: desk-resolver
+      handler: index.deskResolver
+      timeoutSeconds: 120
+    - key: autopilot
+      handler: index.autopilotHandler
+
+resources:
+  - key: panel
+    path: src/frontend/panel.jsx
+  - key: desk
+    path: src/frontend/desk.jsx
+  - key: static
+    path: static
+
+app:
+  rovo:
+    tag: compliance
+    description: Checks planned payments to clinicians against the Sunshine Act, state law and your HCP policy
+    keywords:
+      - sunshine-act
+      - open-payments
+      - hcp-compliance
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  runtime:
+    name: nodejs24.x
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - search:confluence
+    - read:page:confluence
+    - read:label:confluence
+    - read:confluence-content.summary
+    - read:space:confluence
+    - write:space:confluence
+    - read:space-details:confluence
+    - write:page:confluence
+    - write:label:confluence
+    - storage:app
+  external:
+    fetch:
+      backend:
+        - address: npiregistry.cms.hhs.gov

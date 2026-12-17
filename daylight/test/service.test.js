@@ -1,0 +1,116 @@
+// The whole path with fakes for Jira, the NPI registry, Confluence and storage: request text in,
+// verdict, ledger, desk and Open Payments export out.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createService } from '../src/core/service.js';
+import { parseNppes } from '../src/core/npi.js';
+import { demoLookup } from '../src/data/demo-registry.js';
+import { demoRequests, demoHistoryRecords } from '../src/data/demo-requests.js';
+import { parseHcpPolicy } from '../src/core/policy.js';
+import { DEFAULT_POLICY_PAGES } from '../src/data/default-policy.js';
+import { commentAdf } from '../src/core/report.js';
+import { summarize } from '../src/core/review.js';
+import { csvToRoster } from '../src/core/roster.js';
+
+const NOW = new Date('2026-12-17T10:00:00Z');
+const WHEN = 'Dec 24 2026';
+
+function fakeStore() {
+  const pay = new Map();
+  const req = new Map();
+  return {
+    pay,
+    req,
+    listPayments: async () => [...pay.values()],
+    paymentsFor: async (npi) => [...pay.values()].filter((p) => p.npi === npi),
+    listRequests: async () => [...req.values()],
+    getRequest: async (k) => req.get(k) || null,
+    async recordRequest(issueKey, result, status) {
+      const prev = req.get(issueKey);
+      for (const k of prev?.paymentKeys || []) pay.delete(k);
+      const keep = ['planned', 'paid'].includes(status) ? (result.payments || []).filter((p) => p.npi && p.hcp) : [];
+      const keys = keep.map((p) => {
+        const k = `${p.npi}:${p.id}`;
+        pay.set(k, { ...p, issueKey, status });
+        return k;
+      });
+      const rec = { issueKey, status, verdictKey: result.verdictKey, verdict: result.verdict, total: result.total, counts: result.counts, paymentKeys: keys, at: NOW.toISOString() };
+      req.set(issueKey, rec);
+      return rec;
+    },
+  };
+}
+
+function fakeJira(issues) {
+  const reader = {
+    getIssue: async (k) => {
+      if (!issues[k]) throw Object.assign(new Error('nope'), { status: 404 });
+      return { key: k, fields: { summary: issues[k].summary, labels: [] } };
+    },
+    requestText: async (issue) => ({ text: `${issues[issue.key].summary}\n${issues[issue.key].text}`, rosterFile: null }),
+  };
+  return { asUser: reader, asApp: reader };
+}
+
+const nppes = {
+  lookupMany: async (npis) => Object.fromEntries(npis.map((n) => [n, demoLookup(n) ? { ...parseNppes(demoLookup(n), n), demo: true } : { npi: n, found: false }])),
+  lookupNpi: async (n) => (demoLookup(n) ? { ...parseNppes(demoLookup(n), n), demo: true } : null),
+};
+const loadPolicy = async () => ({ policy: parseHcpPolicy(DEFAULT_POLICY_PAGES[0]), source: 'sample' });
+
+function setup({ withHistory = true } = {}) {
+  const reqs = demoRequests(WHEN);
+  const issues = Object.fromEntries(reqs.map((r, i) => [`HCP-${i + 1}`, r]));
+  const store = fakeStore();
+  if (withHistory) for (const p of demoHistoryRecords(NOW)) store.pay.set(`${p.npi}:${p.id}`, p);
+  const svc = createService({ jira: fakeJira(issues), nppes, loadPolicy, store, now: () => NOW });
+  return { svc, store };
+}
+
+test('every demo request gets the verdict the video promises', async () => {
+  const { svc } = setup();
+  const got = {};
+  for (let i = 1; i <= 5; i++) got[`HCP-${i}`] = (await svc.checkIssue(`HCP-${i}`)).verdictKey;
+  assert.deepEqual(got, { 'HCP-1': 'block', 'HCP-2': 'block', 'HCP-3': 'clear', 'HCP-4': 'review', 'HCP-5': 'block' });
+});
+
+test('recording a request feeds the ledger, desk and export; re-checking does not double count', async () => {
+  const { svc, store } = setup();
+  const r = await svc.checkIssue('HCP-3');
+  await store.recordRequest('HCP-3', r, 'planned');
+  const again = await svc.checkIssue('HCP-3');
+  assert.equal(again.verdictKey, 'clear');
+  await store.recordRequest('HCP-3', again, 'paid');
+  const led = await svc.hcpLedger('1900000054', 2026);
+  assert.equal(led.total, 1045);
+  assert.ok(led.aggregateReached);
+  const d = await svc.desk(2026);
+  assert.equal(d.totals.hcps, 3); // Whitfield, plus Ellis and Okafor from earlier this year
+  assert.equal(d.totals.clear, 1);
+  const x = await svc.exportYear(2026);
+  assert.ok(x.rows >= 3, x.csv);
+  assert.match(x.csv, /Covered_Recipient_NPI/);
+  assert.match(x.csv, /1900000054/);
+});
+
+test('a blocked request keeps nothing in the ledger', async () => {
+  const { svc, store } = setup();
+  const r = await svc.checkIssue('HCP-5');
+  await store.recordRequest('HCP-5', r, 'blocked');
+  assert.equal([...store.pay.values()].filter((p) => p.issueKey === 'HCP-5').length, 0);
+});
+
+test('free text works without an issue, and the comment and summary render', async () => {
+  const { svc } = setup();
+  const r = await svc.checkText('Can I take Dr. Daniel Okafor (NPI 1900000021) to dinner in Newark on Dec 28 2026? About $60 a head, no presentation.');
+  assert.ok(['block', 'review'].includes(r.verdictKey));
+  const adf = commentAdf(r);
+  assert.equal(adf.type, 'doc');
+  assert.ok(JSON.stringify(adf).includes('not legal advice'));
+  assert.ok(summarize(r).length > 20);
+});
+
+test('the sign-in sheet CSV becomes an attendee list', () => {
+  const lines = csvToRoster('Name,NPI,Role\n"Dr. Grace Chen",1900000062,MD\nLisa Park,,PharmD\n');
+  assert.equal(lines, 'Dr. Grace Chen, MD, NPI 1900000062\nLisa Park, PharmD');
+});

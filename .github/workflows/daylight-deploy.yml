@@ -1,0 +1,88 @@
+name: Daylight deploy and install
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Forge environment
+        type: choice
+        options: [development, production]
+        default: development
+      site:
+        description: Site to install on (example.atlassian.net)
+        required: false
+        default: one-atlas-ioyb.atlassian.net
+      install:
+        description: Install on the site after deploying
+        type: boolean
+        default: true
+      make_project:
+        description: Create the HCP Jira project for the demo
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: forge
+defaults:
+  run:
+    working-directory: daylight
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      SITE: ${{ inputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: daylight/package-lock.json
+      - name: Check the app is registered
+        run: |
+          if grep -q 'app/00000000-0000-0000-0000-000000000000' manifest.yml; then
+            echo "Daylight has no app id yet. Register it first."; exit 1
+          fi
+      - run: npm ci
+      - run: npm test
+      - run: npm install -g @forge/cli@16
+      - run: forge settings set usage-analytics false
+      - name: Lint
+        run: |
+          if out=$(forge lint --non-interactive -e "$ENVIRONMENT" 2>&1); then echo "$out"; exit 0; fi
+          echo "$out"
+          echo "$out" | grep -q '(0 errors' || exit 1
+          echo "$out" | grep -q 'approval requested' || exit 1
+          echo "Only approvals requested: continuing."
+      - name: Autopilot on for the demo project (development only)
+        if: ${{ inputs.environment == 'development' }}
+        run: forge variables set --non-interactive -e "$ENVIRONMENT" DAYLIGHT_PROJECTS "HCP"
+      - run: forge deploy --non-interactive -e "$ENVIRONMENT" --approve MAJOR_VERSION_RULE
+      - name: Install or upgrade (Jira, then Confluence)
+        if: ${{ inputs.install }}
+        run: |
+          SITE=$(echo "$SITE" | sed -E 's#^https?://##; s#/.*$##')
+          ok=""
+          for i in 1 2 3; do
+            if forge install --upgrade --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product jira \
+              || forge install --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product jira; then ok=1; break; fi
+            echo "Jira install failed (try $i of 3), waiting 60 s"; sleep 60
+          done
+          [ -n "$ok" ] || exit 1
+          forge install --non-interactive --confirm-scopes -e "$ENVIRONMENT" --site "$SITE" --product confluence \
+            || echo "Confluence already connected (upgraded with Jira)"
+          forge install list --non-interactive -e "$ENVIRONMENT" || true
+      - name: Runs on Atlassian check
+        run: forge eligibility --non-interactive -e "$ENVIRONMENT" || true
+      - name: Make the HCP project
+        if: ${{ inputs.make_project }}
+        env:
+          ATLASSIAN_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN || secrets.FORGE_API_TOKEN }}
+        run: ATLASSIAN_SITE="$SITE" npm run make:project
+      - name: Summary
+        run: |
+          echo "### Daylight deployed to $ENVIRONMENT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Jira project: https://$SITE/browse/HCP" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,126 @@
+// Puts the pieces together: request text in, verdict out, ledger kept. No Forge imports here,
+// so it runs in tests with fakes for Jira, the NPI registry, Confluence and storage.
+import { extractEngagement } from './extract.js';
+import { evaluateEngagement } from './review.js';
+import { ledgerFor } from './ledger.js';
+import { thresholdsFor, cycleFor, phaseOn, programYearOf } from './thresholds.js';
+import { toOpenPaymentsRows, toCsv } from './export.js';
+import { STATE_RULES } from './statelaw.js';
+
+export function createService({ jira, nppes, loadPolicy, store, now = () => new Date() }) {
+  async function checkText(text, { key = null } = {}) {
+    const today = now();
+    const engagement = extractEngagement(text, { today });
+    const npis = [engagement.npi, ...(engagement.roster || []).map((r) => r.npi)].filter(Boolean);
+    const [registry, policyInfo, ledger] = await Promise.all([nppes.lookupMany(npis), loadPolicy(), store.listPayments()]);
+    // A request's own earlier payments are replaced, not added to, when it is checked again.
+    const records = ledger.filter((p) => !key || p.issueKey !== key);
+    const result = evaluateEngagement({
+      engagement,
+      hcp: engagement.npi ? registry[engagement.npi] ?? null : undefined,
+      registry,
+      records,
+      policy: policyInfo.policy,
+      today,
+      requestKey: key,
+    });
+    return { ...result, policySource: policyInfo.source, policyNote: policyInfo.note || null, policyUrl: policyInfo.policy?.url || '', demoRegistry: Object.values(registry).some((h) => h?.demo) };
+  }
+
+  async function checkIssue(issueKey, { asApp = false } = {}) {
+    const j = asApp ? jira.asApp : jira.asUser;
+    const issue = await j.getIssue(issueKey);
+    const { text, rosterFile } = await j.requestText(issue);
+    const result = await checkText(text, { key: issueKey });
+    return { ...result, issueKey, summary: issue.fields?.summary || '', labels: issue.fields?.labels || [], rosterFile, recorded: (await store.getRequest(issueKey)) || null };
+  }
+
+  async function hcpLedger(npi, year = programYearOf(now())) {
+    const rows = await store.paymentsFor(String(npi));
+    const l = ledgerFor(rows, npi, year);
+    const hcp = await nppes.lookupNpi(npi);
+    const states = [...new Set([...(hcp?.licenseStates || []), hcp?.practiceState].filter(Boolean))];
+    return {
+      npi: String(npi),
+      hcp,
+      programYear: year,
+      thresholds: l.thresholds,
+      total: l.total,
+      reportableTotal: l.reportableTotal,
+      aggregateReached: l.aggregateReached,
+      toAggregate: Math.max(0, Math.round((l.thresholds.aggregate - l.total) * 100) / 100),
+      gifts: l.gifts,
+      services: l.services,
+      payments: l.rows.map((r) => ({ id: r.id, issueKey: r.issueKey, date: r.date, amount: r.amount, nature: r.nature, reportable: r.reportable, small: r.small, status: r.status })),
+      stateRules: states.filter((s) => STATE_RULES[s]).map((s) => ({ state: s, name: STATE_RULES[s].name, summary: STATE_RULES[s].summary, citation: STATE_RULES[s].citation })),
+    };
+  }
+
+  /** Everything the Sunshine Desk shows, for one program year. */
+  async function desk(year = programYearOf(now())) {
+    const [payments, requests] = await Promise.all([store.listPayments(), store.listRequests()]);
+    const inYear = payments.filter((p) => programYearOf(p.date) === year);
+    const th = thresholdsFor(year);
+    const byNpi = new Map();
+    for (const p of inYear) {
+      if (!byNpi.has(p.npi)) byNpi.set(p.npi, []);
+      byNpi.get(p.npi).push(p);
+    }
+    const hcps = [...byNpi.entries()].map(([npi, rows]) => {
+      const l = ledgerFor(rows, npi, year);
+      const h = rows.find((r) => r.hcp)?.hcp || {};
+      return {
+        npi,
+        name: h.name || rows[0].name || npi,
+        type: h.coveredLabel || h.specialty || '',
+        states: [...new Set([...(h.licenseStates || []), h.practiceState].filter(Boolean))],
+        total: l.total,
+        reportable: l.reportableTotal,
+        aggregateReached: l.aggregateReached,
+        pctOfAggregate: Math.min(100, Math.round((l.total / th.aggregate) * 100)),
+        unreported: l.rows.filter((r) => !r.reportable).length,
+        count: l.count,
+      };
+    }).sort((a, b) => b.total - a.total);
+    const reportableRows = hcps.reduce((a, h) => a + h.reportable, 0);
+    const stateCounts = {};
+    for (const h of hcps) for (const s of h.states) if (STATE_RULES[s]) stateCounts[s] = (stateCounts[s] || 0) + 1;
+    const reqs = requests.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const cyc = cycleFor(year);
+    return {
+      programYear: year,
+      thresholds: th,
+      cycle: cyc,
+      phase: phaseOn(year, now()),
+      submissionDaysLeft: Math.max(0, Math.round((Date.parse(cyc.submission.end) - now().getTime()) / 86400000)),
+      totals: {
+        paid: Math.round(inYear.reduce((a, p) => a + Number(p.amount), 0) * 100) / 100,
+        reportable: Math.round(reportableRows * 100) / 100,
+        hcps: hcps.length,
+        nearAggregate: hcps.filter((h) => !h.aggregateReached && h.pctOfAggregate >= 60).length,
+        blocked: reqs.filter((r) => r.verdictKey === 'block').length,
+        review: reqs.filter((r) => r.verdictKey === 'review').length,
+        clear: reqs.filter((r) => r.verdictKey === 'clear').length,
+      },
+      hcps,
+      states: Object.entries(stateCounts).map(([s, n]) => ({ state: s, name: STATE_RULES[s].name, hcps: n, summary: STATE_RULES[s].summary, citation: STATE_RULES[s].citation })).sort((a, b) => b.hcps - a.hcps),
+      requests: reqs.slice(0, 50),
+    };
+  }
+
+  /** CMS Open Payments lines for the year: only payments that are reportable today. */
+  async function exportYear(year = programYearOf(now())) {
+    const payments = (await store.listPayments()).filter((p) => programYearOf(p.date) === year && p.hcp?.coveredType);
+    const byNpi = new Map();
+    for (const p of payments) (byNpi.get(p.npi) || byNpi.set(p.npi, []).get(p.npi)).push(p);
+    const rows = [];
+    for (const [npi, list] of byNpi) {
+      const l = ledgerFor(list, npi, year);
+      for (const r of l.rows) rows.push({ ...list.find((x) => x.id === r.id), reportable: r.reportable });
+    }
+    const out = toOpenPaymentsRows(rows.sort((a, b) => String(a.date).localeCompare(String(b.date))));
+    return { programYear: year, rows: out.length, recipients: new Set(out.map((r) => r.Covered_Recipient_NPI)).size, total: Math.round(out.reduce((a, r) => a + Number(r.Total_Amount_of_Payment_USDollars), 0) * 100) / 100, csv: toCsv(out), due: cycleFor(year).submission.end };
+  }
+
+  return { checkText, checkIssue, hcpLedger, desk, exportYear };
+}

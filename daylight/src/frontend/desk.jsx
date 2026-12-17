@@ -1,0 +1,347 @@
+// Sunshine Desk: the compliance team's view of the program year. Where the CMS cycle stands,
+// which clinicians are close to the aggregate threshold, which state laws are in play, every
+// request Daylight has checked, and the Open Payments file for submission.
+import React, { useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Box,
+  Button,
+  CodeBlock,
+  DynamicTable,
+  EmptyState,
+  Heading,
+  HorizontalBarChart,
+  Inline,
+  Lozenge,
+  Modal,
+  ModalBody,
+  ModalHeader,
+  ModalTitle,
+  ModalTransition,
+  ProgressBar,
+  ProgressTracker,
+  SectionMessage,
+  Spinner,
+  Stack,
+  Strong,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Tag,
+  TagGroup,
+  Text,
+  Toggle,
+  xcss,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+
+const usd = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const VERDICT_LOOK = { block: 'removed', review: 'moved', clear: 'success' };
+const day = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
+
+const stat = xcss({
+  padding: 'space.200',
+  borderRadius: 'radius.large',
+  borderStyle: 'solid',
+  borderWidth: 'border.width',
+  borderColor: 'color.border',
+  flexGrow: 1,
+  minWidth: '170px',
+});
+const pad = xcss({ paddingTop: 'space.200', width: '100%' });
+
+function Stat({ label, value, detail, tone }) {
+  return (
+    <Box xcss={stat}>
+      <Stack space="space.050">
+        <Text size="small" color="color.text.subtle">{label}</Text>
+        <Heading size="large" color={tone}>{value}</Heading>
+        {detail && <Text size="small" color="color.text.subtlest">{detail}</Text>}
+      </Stack>
+    </Box>
+  );
+}
+
+function Cycle({ d }) {
+  const c = d.cycle;
+  const order = ['collection', 'submission', 'review', 'correction', 'publication'];
+  const now = order.indexOf(d.phase?.phase || 'publication');
+  const labels = {
+    collection: `${d.programYear}: collect`,
+    submission: `Submit to CMS by ${day(c.submission.end)}`,
+    review: `Doctors review to ${day(c.review.end)}`,
+    correction: `Corrections to ${day(c.correction.end)}`,
+    publication: `Public on ${day(c.publication.by)}`,
+  };
+  return (
+    <ProgressTracker
+      label="CMS Open Payments cycle"
+      items={order.map((k, i) => ({
+        id: k,
+        label: labels[k],
+        percentageComplete: i < now ? 100 : 0,
+        status: i < now ? 'visited' : i === now ? 'current' : 'unvisited',
+        noLink: true,
+      }))}
+    />
+  );
+}
+
+function Overview({ d }) {
+  const t = d.totals;
+  const top = d.hcps.slice(0, 8).map((h) => ({ name: h.name, total: Math.round(h.total) }));
+  return (
+    <Stack space="space.300">
+      <Cycle d={d} />
+      <Inline space="space.200" shouldWrap>
+        <Stat label="Paid and planned this year" value={usd(t.paid)} detail={`${t.hcps} clinicians in the ledger`} />
+        <Stat label="Reportable to CMS" value={usd(t.reportable)} detail={`Due ${day(d.cycle.submission.end)} · ${d.submissionDaysLeft} days`} />
+        <Stat label="Near the aggregate threshold" value={String(t.nearAggregate)} detail={`60% or more of ${usd(d.thresholds.aggregate)}, not past it`} />
+        <Stat label="Requests stopped" value={String(t.blocked)} detail={`${t.review} need sign-off · ${t.clear} clear`} />
+      </Inline>
+      {top.length > 0 ? (
+        <HorizontalBarChart title="Largest totals by clinician this year (USD)" data={top} xAccessor="total" yAccessor="name" height={Math.max(180, top.length * 44)} />
+      ) : (
+        <EmptyState header="No payments in the ledger yet" description="Requests recorded from the Sunshine check panel, or by Autopilot, appear here. Use the Setup tab to load the demo." />
+      )}
+    </Stack>
+  );
+}
+
+function ClinicianModal({ npi, year, onClose }) {
+  const [x, setX] = useState(null);
+  useEffect(() => {
+    invoke('hcp', { npi, year }).then(setX);
+  }, [npi]);
+  return (
+    <Modal onClose={onClose} width="large">
+      <ModalHeader>
+        <ModalTitle>{x?.hcp?.name || `NPI ${npi}`}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        {!x ? (
+          <Spinner />
+        ) : !x.ok ? (
+          <Text>{x.error}</Text>
+        ) : (
+          <Stack space="space.200">
+            <Text>
+              {x.hcp?.credential ? `${x.hcp.credential} · ` : ''}{x.hcp?.specialty || ''} · NPI {npi} · {x.hcp?.coveredLabel || 'covered status unknown'}
+            </Text>
+            <ProgressBar value={Math.min(1, x.total / x.thresholds.aggregate)} ariaLabel="Share of the aggregate threshold" />
+            <Text size="small" color="color.text.subtle">
+              {usd(x.total)} this year. {x.aggregateReached ? `Past ${usd(x.thresholds.aggregate)}: every payment is reportable, however small.` : `${usd(x.toAggregate)} until every small payment becomes reportable.`}
+            </Text>
+            <DynamicTable
+              head={{ cells: [{ key: 'd', content: 'Date' }, { key: 'w', content: 'Request' }, { key: 'n', content: 'Nature of payment' }, { key: 'a', content: 'Amount' }, { key: 'r', content: 'CMS' }] }}
+              rows={x.payments.map((p) => ({
+                key: p.id,
+                cells: [
+                  { key: 'd', content: p.date },
+                  { key: 'w', content: p.issueKey },
+                  { key: 'n', content: p.nature },
+                  { key: 'a', content: usd(p.amount) },
+                  { key: 'r', content: <Lozenge appearance={p.reportable ? 'inprogress' : 'default'}>{p.reportable ? 'Reportable' : 'Under threshold'}</Lozenge> },
+                ],
+              }))}
+            />
+            {x.stateRules.map((s) => (
+              <SectionMessage key={s.state} appearance="information" title={s.name}>
+                <Text>{s.summary}</Text>
+                <Text size="small" color="color.text.subtlest">{s.citation}</Text>
+              </SectionMessage>
+            ))}
+          </Stack>
+        )}
+      </ModalBody>
+    </Modal>
+  );
+}
+
+function Clinicians({ d }) {
+  const [open, setOpen] = useState(null);
+  if (!d.hcps.length) return <EmptyState header="No clinicians yet" description="Each covered recipient appears here once a request for them is recorded." />;
+  return (
+    <>
+      <DynamicTable
+        head={{
+          cells: [
+            { key: 'n', content: 'Clinician', isSortable: true },
+            { key: 's', content: 'States' },
+            { key: 't', content: 'This year', isSortable: true },
+            { key: 'p', content: `Toward ${usd(d.thresholds.aggregate)}` },
+            { key: 'u', content: 'Not yet reportable' },
+            { key: 'o', content: '' },
+          ],
+        }}
+        rows={d.hcps.map((h) => ({
+          key: h.npi,
+          cells: [
+            { key: 'n', content: <Stack space="space.0"><Text>{h.name}</Text><Text size="small" color="color.text.subtlest">NPI {h.npi}{h.type ? ` · ${h.type}` : ''}</Text></Stack>, sortKey: h.name },
+            { key: 's', content: <TagGroup>{h.states.map((s) => <Tag key={s} text={s} />)}</TagGroup> },
+            { key: 't', content: usd(h.total), sortKey: h.total },
+            { key: 'p', content: <Stack space="space.050"><ProgressBar value={h.pctOfAggregate / 100} appearance={h.aggregateReached ? 'default' : 'success'} ariaLabel="Share of threshold" /><Text size="small">{h.aggregateReached ? 'Past it' : `${h.pctOfAggregate}%`}</Text></Stack> },
+            { key: 'u', content: h.unreported ? String(h.unreported) : 'None' },
+            { key: 'o', content: <Button appearance="subtle" onClick={() => setOpen(h.npi)}>Open</Button> },
+          ],
+        }))}
+      />
+      <ModalTransition>{open && <ClinicianModal npi={open} year={d.programYear} onClose={() => setOpen(null)} />}</ModalTransition>
+    </>
+  );
+}
+
+function States({ d }) {
+  return (
+    <Stack space="space.200">
+      <Text color="color.text.subtle">State laws that apply to clinicians in this year's ledger. Each person at a meal is checked under their own state, not the restaurant's.</Text>
+      {d.states.length ? (
+        d.states.map((s) => (
+          <SectionMessage key={s.state} appearance="warning" title={`${s.name}: ${s.hcps} clinician${s.hcps === 1 ? '' : 's'}`}>
+            <Text>{s.summary}</Text>
+            <Text size="small" color="color.text.subtlest">{s.citation}</Text>
+          </SectionMessage>
+        ))
+      ) : (
+        <EmptyState header="No state laws in play yet" description="Vermont, Minnesota, Massachusetts, New Jersey, Connecticut, Nevada and California rules show here once a clinician from those states is in the ledger." />
+      )}
+    </Stack>
+  );
+}
+
+function Requests({ d }) {
+  if (!d.requests.length) return <EmptyState header="No requests checked yet" description="Turn on Autopilot in Setup, or open the Sunshine check panel on a request." />;
+  return (
+    <DynamicTable
+      head={{ cells: [{ key: 'k', content: 'Request' }, { key: 'h', content: 'Clinician' }, { key: 'v', content: 'Verdict' }, { key: 't', content: 'Total' }, { key: 's', content: 'States' }, { key: 'l', content: 'Ledger' }] }}
+      rows={d.requests.map((r) => ({
+        key: r.issueKey,
+        cells: [
+          { key: 'k', content: r.issueKey },
+          { key: 'h', content: r.hcpName || '' },
+          { key: 'v', content: <Lozenge appearance={VERDICT_LOOK[r.verdictKey]}>{r.verdict}</Lozenge> },
+          { key: 't', content: usd(r.total) },
+          { key: 's', content: (r.states || []).join(', ') },
+          { key: 'l', content: r.status },
+        ],
+      }))}
+    />
+  );
+}
+
+function Export({ d }) {
+  const [x, setX] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const make = async () => {
+    setBusy(true);
+    setX(await invoke('export', { year: d.programYear }));
+    setBusy(false);
+  };
+  return (
+    <Stack space="space.200">
+      <Text>
+        The general payments file for program year {d.programYear}, in CMS Open Payments column order. Only lines that are reportable today are included: payments of {usd(d.thresholds.small)} or more, and every payment to a clinician past {usd(d.thresholds.aggregate)} for the year.
+      </Text>
+      <Inline>
+        <Button appearance="primary" onClick={make} isDisabled={busy}>{busy ? 'Building the file' : 'Build the Open Payments file'}</Button>
+      </Inline>
+      {x && !x.ok && <SectionMessage appearance="error"><Text>{x.error}</Text></SectionMessage>}
+      {x?.ok && (
+        <Stack space="space.150">
+          <Text>
+            <Strong>{x.rows} lines</Strong> for {x.recipients} clinicians, {usd(x.total)}. Submission window closes {day(x.due)}.
+          </Text>
+          <CodeBlock language="text" text={x.csv} showLineNumbers={false} />
+          <Text size="small" color="color.text.subtlest">Copy into a .csv file for the Open Payments system. Check recipient details against your master data before you submit.</Text>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+function Setup({ d, info, reload }) {
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState(null);
+  const run = async (name, payload, text) => {
+    setBusy(name);
+    setMsg(null);
+    const r = await invoke(name, payload);
+    setBusy('');
+    setMsg(r.ok ? { kind: 'success', text: typeof text === 'function' ? text(r) : text } : { kind: 'error', text: r.error });
+    if (r.ok) reload();
+  };
+  return (
+    <Stack space="space.300">
+      <Stack space="space.100">
+        <Heading size="small">Autopilot</Heading>
+        <Inline space="space.100" alignBlock="center">
+          <Toggle id="autopilot" isChecked={info.autopilot} isDisabled={!info.isAdmin || !!busy} onChange={() => run('autopilot', { on: !info.autopilot }, info.autopilot ? 'Autopilot is off.' : 'Autopilot is on. New and changed requests in this project are checked and commented on.')} />
+          <Text>Check every new or changed request in this project and comment the verdict</Text>
+        </Inline>
+        {!info.isAdmin && <Text size="small" color="color.text.subtlest">Only a project admin can change this.</Text>}
+      </Stack>
+      <Stack space="space.100">
+        <Heading size="small">HCP policy</Heading>
+        <Text>
+          {info.policySource === 'confluence' ? 'Reading your Confluence page labelled "hcp-policy".' : 'Using the built-in sample policy. Label your own Confluence HCP policy page "hcp-policy" to use it; meal limits, the rate card, the annual cap and state overrides are read from it.'}
+        </Text>
+        {info.policyNote && <Text size="small" color="color.text.subtlest">{info.policyNote}</Text>}
+      </Stack>
+      <Stack space="space.100">
+        <Heading size="small">Demo</Heading>
+        <Text>Writes the sample policy to Confluence, loads this year's earlier small payments, switches on Autopilot and raises the next three demo requests here. Press it again for the rest. All clinicians in the demo are fictional.</Text>
+        <Inline space="space.100">
+          <Button isDisabled={!info.isAdmin || !!busy} onClick={() => run('setupDemo', {}, (r) => `Raised ${r.raised.join(', ') || 'nothing new'}${r.left ? `; press again for ${r.left} more` : ''}.`)}>
+            {busy === 'setupDemo' ? 'Setting up' : 'Set up the demo'}
+          </Button>
+          <Button appearance="subtle" isDisabled={!info.isAdmin || !!busy} onClick={() => run('resetLedger', {}, 'Ledger cleared.')}>Clear the ledger</Button>
+        </Inline>
+      </Stack>
+      {msg && <SectionMessage appearance={msg.kind}><Text>{msg.text}</Text></SectionMessage>}
+      <Text size="small" color="color.text.subtlest">
+        CMS thresholds for {d.programYear}: {usd(d.thresholds.small)} per payment, {usd(d.thresholds.aggregate)} a year{d.thresholds.published === false ? ` (not yet published; using ${d.thresholds.basedOn}'s)` : ''}. Daylight is a decision aid for Compliance, not legal advice.
+      </Text>
+    </Stack>
+  );
+}
+
+function App() {
+  const [info, setInfo] = useState(null);
+  const load = async () => setInfo(await invoke('desk', {}));
+  useEffect(() => {
+    load();
+  }, []);
+  if (!info) return <Spinner label="Loading the Sunshine Desk" />;
+  if (!info.ok) return <SectionMessage appearance="error" title="Sunshine Desk could not load"><Text>{info.error}</Text></SectionMessage>;
+  const d = info.desk;
+  return (
+    <Stack space="space.200">
+      <Inline space="space.150" alignBlock="center" spread="space-between">
+        <Heading size="large">Sunshine Desk · Program year {d.programYear}</Heading>
+        <Lozenge appearance={info.autopilot ? 'success' : 'default'}>{info.autopilot ? 'Autopilot on' : 'Autopilot off'}</Lozenge>
+      </Inline>
+      <Tabs id="desk">
+        <TabList>
+          <Tab>Overview</Tab>
+          <Tab>Clinicians</Tab>
+          <Tab>States</Tab>
+          <Tab>Requests</Tab>
+          <Tab>Open Payments file</Tab>
+          <Tab>Setup</Tab>
+        </TabList>
+        <TabPanel><Box xcss={pad}><Overview d={d} /></Box></TabPanel>
+        <TabPanel><Box xcss={pad}><Clinicians d={d} /></Box></TabPanel>
+        <TabPanel><Box xcss={pad}><States d={d} /></Box></TabPanel>
+        <TabPanel><Box xcss={pad}><Requests d={d} /></Box></TabPanel>
+        <TabPanel><Box xcss={pad}><Export d={d} /></Box></TabPanel>
+        <TabPanel><Box xcss={pad}><Setup d={d} info={info} reload={load} /></Box></TabPanel>
+      </Tabs>
+    </Stack>
+  );
+}
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);

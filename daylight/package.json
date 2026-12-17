@@ -1,0 +1,23 @@
+{
+  "name": "daylight",
+  "version": "1.0.0",
+  "description": "Daylight: a Rovo agent, Jira panel and MCP server that checks every payment to a doctor against the Sunshine Act, state gift laws and your Confluence HCP policy before it happens, and builds the CMS Open Payments report as you go.",
+  "main": "index.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check:npis": "node scripts/check-demo-npis.mjs",
+    "make:project": "node scripts/make-project.js"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/events": "^3.0.13",
+    "@forge/kvs": "^2.1.5",
+    "@forge/llm": "^1.1.1",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.2.0"
+  }
+}

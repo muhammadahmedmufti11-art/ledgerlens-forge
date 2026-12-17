@@ -56,3 +56,13 @@ export const DEMO_REQUESTS = [
     expect: 'needs_info', // without the LLM the amount is unreadable; with Forge LLM it becomes escalate
   },
 ];
+
+// Raised live in the demo video, after the seed data. On its own it is under the $500
+// line-manager limit for hardware, but it is Sara's third Dell order in ten days, so
+// Autopilot routes it to the IT Director and links the other two parts.
+export const LIVE_REQUEST = {
+  summary: 'Webcam and headset',
+  description: 'Category: Hardware\nAmount: $340\nVendor: Dell\nPurpose: webcam and headset for customer calls\nDate: 2026-12-10',
+  attachments: ['dell-receipt-3.pdf'],
+  expect: 'escalate',
+};

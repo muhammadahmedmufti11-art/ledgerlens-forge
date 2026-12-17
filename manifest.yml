@@ -120,6 +120,24 @@ modules:
       title: LedgerLens policy check
       icon: resource:static;ledgerlens.svg
 
+  # Autopilot: every new request in a switched-on project is reviewed the moment it is raised.
+  trigger:
+    - key: ledgerlens-autopilot
+      function: autopilot
+      events:
+        - avi:jira:created:issue
+      filter:
+        ignoreSelf: true
+
+  jira:projectPage:
+    - key: ledgerlens-spend-control
+      resource: spend
+      resolver:
+        function: spend-resolver
+      render: native
+      title: Spend Control
+      icon: resource:static;ledgerlens.svg
+
   llm:
     - key: ledgerlens-llm
       model:
@@ -138,10 +156,16 @@ modules:
       handler: index.postPolicyReview
     - key: panel-resolver
       handler: index.panelResolver
+    - key: autopilot
+      handler: index.autopilotHandler
+    - key: spend-resolver
+      handler: index.spendResolver
 
 resources:
   - key: panel
     path: src/frontend/index.jsx
+  - key: spend
+    path: src/frontend/spend.jsx
   - key: static
     path: static
 
@@ -163,3 +187,4 @@ permissions:
     - search:confluence
     - read:page:confluence
     - read:confluence-content.summary
+    - storage:app

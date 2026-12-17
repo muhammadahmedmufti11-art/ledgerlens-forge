@@ -7,6 +7,7 @@ import ForgeReconciler, {
   Inline,
   Link,
   Lozenge,
+  ProgressTracker,
   SectionMessage,
   Spinner,
   Stack,
@@ -43,7 +44,31 @@ function money(amount, currency) {
   return `${currency || ''} ${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })}`.trim();
 }
 
-function Check({ check }) {
+const quote = xcss({
+  paddingInlineStart: 'space.150',
+  borderInlineStartWidth: 'border.width.outline',
+  borderInlineStartStyle: 'solid',
+  borderInlineStartColor: 'color.border.bold',
+});
+
+// Where the request goes next, as a path the approver can read at a glance.
+function approvalPath(r) {
+  const nextStep = {
+    ready: 'Line manager',
+    escalate: r.approver,
+    needs_info: 'Requester adds details',
+    blocked: 'Finance controller',
+  }[r.verdict];
+  const steps = ['Raised', 'Policy check', nextStep, 'Finance pays'];
+  return steps.map((label, i) => ({
+    id: `s${i}`,
+    label,
+    percentageComplete: i < 2 ? 100 : 0,
+    status: i < 2 ? 'visited' : i === 2 ? 'current' : 'unvisited',
+  }));
+}
+
+function Check({ check, showQuote = false }) {
   const ui = STATUS_UI[check.status] || STATUS_UI.info;
   const cite = check.citations?.find((c) => c.url) || check.citations?.[0];
   return (
@@ -51,6 +76,11 @@ function Check({ check }) {
       <Lozenge appearance={ui.appearance}>{ui.label}</Lozenge>
       <Stack space="space.050">
         <Text>{check.message}</Text>
+        {showQuote && cite?.excerpt && (
+          <Box xcss={quote}>
+            <Text size="small" color="color.text.subtle">{`“${cite.excerpt}”`}</Text>
+          </Box>
+        )}
         {cite &&
           (cite.url ? (
             <Link href={cite.url} openNewTab>
@@ -102,38 +132,47 @@ function App() {
   const problems = r.checks.filter((c) => c.status === 'fail' || c.status === 'warn');
   const others = r.checks.filter((c) => c.status === 'pass' || c.status === 'info');
 
+  const auto = state.autopilot;
   return (
     <Stack space="space.200">
+      {auto && (
+        <SectionMessage appearance="discovery" title={`Autopilot reviewed this ${auto.seconds ? `${auto.seconds} seconds` : 'moments'} after it was raised`}>
+          <Text>
+            {auto.links?.length
+              ? `It posted the review below and linked ${auto.links.map((l) => l.to).join(', ')}.`
+              : 'It posted the review below as a comment before anyone opened the request.'}
+          </Text>
+        </SectionMessage>
+      )}
+
       <Inline space="space.100" alignBlock="center" spread="space-between">
         <Inline space="space.100" alignBlock="center">
           <Lozenge appearance={ui.lozenge} isBold>
             {r.verdictLabel}
           </Lozenge>
-          {(r.verdict === 'ready' || r.verdict === 'escalate') && (
-            <Text>
-              Approver: <Strong>{r.approver}</Strong>
-            </Text>
-          )}
+          <Lozenge>{r.policySource === 'confluence' ? 'Your Confluence policy' : 'Sample policy'}</Lozenge>
         </Inline>
-        <Lozenge>{r.policySource === 'confluence' ? 'Your Confluence policy' : 'Sample policy'}</Lozenge>
       </Inline>
 
       <Box xcss={card}>
-        <Inline space="space.300" shouldWrap>
-          <Text>
-            <Strong>{money(r.request.amount, r.request.currency)}</Strong>
-          </Text>
-          <Text>{r.request.category || 'No category'}</Text>
-          <Text>{r.request.vendor || 'No vendor'}</Text>
-          <Text>{r.request.kind === 'purchase' ? 'Request to buy' : 'Reimbursement'}</Text>
-        </Inline>
+        <Stack space="space.100">
+          <Heading size="large">{money(r.request.amount, r.request.currency)}</Heading>
+          <Inline space="space.200" shouldWrap>
+            <Text>{r.request.category || 'No category'}</Text>
+            <Text>{r.request.vendor || 'No vendor'}</Text>
+            <Text>{r.request.kind === 'purchase' ? 'Request to buy' : 'Reimbursement'}</Text>
+            {r.reporter && <Text color="color.text.subtle">{`Raised by ${r.reporter}`}</Text>}
+          </Inline>
+        </Stack>
       </Box>
+
+      <ProgressTracker label="Approval path" items={approvalPath(r)} />
 
       {problems.length > 0 && (
         <Stack space="space.100">
           <Heading size="xsmall">What needs attention</Heading>
           {problems.map((c) => (
-            <Check key={c.id} check={c} />
+            <Check key={c.id} check={c} showQuote />
           ))}
         </Stack>
       )}

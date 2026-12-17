@@ -1,0 +1,206 @@
+import React, { useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Box,
+  DonutChart,
+  DynamicTable,
+  EmptyState,
+  Heading,
+  Inline,
+  Label,
+  Link,
+  Lozenge,
+  SectionMessage,
+  Spinner,
+  Stack,
+  StackBarChart,
+  Strong,
+  Text,
+  Toggle,
+  xcss,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+
+const tile = xcss({
+  padding: 'space.200',
+  borderRadius: 'border.radius.200',
+  borderColor: 'color.border',
+  borderStyle: 'solid',
+  borderWidth: 'border.width',
+  backgroundColor: 'elevation.surface.raised',
+  flexGrow: 1,
+  minWidth: '200px',
+});
+
+const LOZENGE = { blocked: 'removed', needs_info: 'moved', escalate: 'inprogress', ready: 'success' };
+
+const usd = (n) => `$${Math.round(n || 0).toLocaleString('en-US')}`;
+const money = (amount, currency) =>
+  amount == null ? 'No amount' : `${currency || ''} ${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 })}`.trim();
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function Tile({ label, value, detail }) {
+  return (
+    <Box xcss={tile}>
+      <Stack space="space.050">
+        <Text color="color.text.subtle">{label}</Text>
+        <Heading size="xlarge">{value}</Heading>
+        {detail && (
+          <Text size="small" color="color.text.subtlest">
+            {detail}
+          </Text>
+        )}
+      </Stack>
+    </Box>
+  );
+}
+
+function App() {
+  const [state, setState] = useState({ loading: true });
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => setState({ loading: false, ...(await invoke('overview')) });
+  useEffect(() => {
+    load();
+  }, []);
+
+  const toggle = async () => {
+    setSaving(true);
+    const res = await invoke('setAutopilot', { on: !state.autopilotOn });
+    setSaving(false);
+    if (res.ok) setState({ ...state, autopilotOn: res.autopilotOn, toggleError: null });
+    else setState({ ...state, toggleError: res.error });
+  };
+
+  if (state.loading) return <Spinner label="Checking this project's requests against your finance policy" />;
+  if (!state.ok) {
+    return (
+      <SectionMessage appearance="error" title="Spend Control couldn't load">
+        <Text>{state.error}</Text>
+      </SectionMessage>
+    );
+  }
+
+  const { tiles, byVerdict, byCategory, attention } = state.stats;
+  if (!tiles.checked) {
+    return (
+      <EmptyState
+        header="No spend requests in the last 60 days"
+        description="Raise an expense or purchase request in this project and LedgerLens will check it against your finance policy."
+      />
+    );
+  }
+
+  const heldParts = [];
+  if (tiles.duplicates.count) heldParts.push(plural(tiles.duplicates.count, 'duplicate'));
+  if (tiles.overCap.count) heldParts.push(`${tiles.overCap.count} over a cap`);
+  const speed = tiles.autopilot.medianSeconds != null ? `${tiles.autopilot.medianSeconds} s` : 'Not yet';
+
+  const head = {
+    cells: [
+      { key: 'req', content: 'Request', isSortable: true },
+      { key: 'amt', content: 'Amount', isSortable: true },
+      { key: 'verdict', content: 'Verdict', isSortable: true },
+      { key: 'why', content: 'Why' },
+      { key: 'auto', content: 'Reviewed' },
+    ],
+  };
+  const rows = attention.map((r) => ({
+    key: r.issueKey,
+    cells: [
+      { key: r.issueKey, content: <Link href={`/browse/${r.issueKey}`}>{`${r.issueKey} ${r.summary}`}</Link> },
+      { key: r.amount == null ? -1 : r.amount, content: money(r.amount, r.currency) },
+      { key: r.verdict, content: <Lozenge appearance={LOZENGE[r.verdict]}>{r.verdictLabel}</Lozenge> },
+      { key: 'why', content: r.approver ? `${r.why} Approver: ${r.approver}.` : r.why },
+      { key: 'auto', content: r.autopilotSeconds != null ? `Autopilot, ${r.autopilotSeconds} s` : 'On request' },
+    ],
+  }));
+
+  let autopilotHelp = 'A project admin can switch this on.';
+  if (state.autopilotOn) autopilotHelp = 'Reviews each new request the moment it is raised.';
+  else if (state.canAdmin) autopilotHelp = 'Off: requests are checked when someone asks.';
+
+  return (
+    <Stack space="space.300">
+      <Inline spread="space-between" alignBlock="center" shouldWrap>
+        <Stack space="space.050">
+          <Heading size="large">{`Spend Control · ${state.projectKey}`}</Heading>
+          <Text color="color.text.subtle">
+            {`Every request raised in the last 60 days, checked against ${
+              state.policySource === 'confluence' ? 'your Confluence finance policy' : 'the sample finance policy'
+            }.`}
+          </Text>
+        </Stack>
+        <Stack space="space.050">
+          <Inline space="space.100" alignBlock="center">
+            <Toggle id="autopilot" isChecked={state.autopilotOn} isDisabled={saving || !state.canAdmin} onChange={toggle} />
+            <Label labelFor="autopilot">Autopilot</Label>
+          </Inline>
+          <Text size="small" color="color.text.subtlest">
+            {autopilotHelp}
+          </Text>
+        </Stack>
+      </Inline>
+
+      {state.toggleError && (
+        <SectionMessage appearance="warning">
+          <Text>{state.toggleError}</Text>
+        </SectionMessage>
+      )}
+
+      <Inline space="space.200" shouldWrap>
+        <Tile label="Held before payment" value={usd(tiles.heldUsd)} detail={heldParts.join(', ') || 'Nothing held'} />
+        <Tile
+          label="Split purchases caught"
+          value={tiles.splits.count ? usd(tiles.splits.usd) : '0'}
+          detail={tiles.splits.count ? `${plural(tiles.splits.count, 'group')} sent to a senior approver` : 'None found'}
+        />
+        <Tile label="Time to verdict" value={speed} detail="Median for Autopilot reviews. By hand it takes about 20 minutes." />
+        <Tile label="Requests checked" value={String(tiles.checked)} detail={`About ${tiles.hoursSaved} finance hours of manual checking`} />
+      </Inline>
+
+      <Inline space="space.300" shouldWrap alignBlock="start">
+        <Box xcss={tile}>
+          <DonutChart
+            title="Where requests stand"
+            data={byVerdict}
+            colorAccessor="verdict"
+            labelAccessor="verdict"
+            valueAccessor="count"
+            height={280}
+          />
+        </Box>
+        <Box xcss={tile}>
+          <StackBarChart
+            title="Spend by category (USD)"
+            data={byCategory}
+            xAccessor="category"
+            yAccessor="usd"
+            colorAccessor="type"
+            height={280}
+          />
+        </Box>
+      </Inline>
+
+      <Stack space="space.100">
+        <Heading size="small">{`Needs a person (${attention.length})`}</Heading>
+        <DynamicTable head={head} rows={rows} rowsPerPage={8} emptyView="Every open request is ready for its line manager." />
+      </Stack>
+
+      {state.policyNote && (
+        <SectionMessage appearance="information">
+          <Text>{state.policyNote}</Text>
+        </SectionMessage>
+      )}
+      {tiles.unconverted > 0 && (
+        <Text size="small" color="color.text.subtlest">
+          {`${plural(tiles.unconverted, 'request')} in a currency the policy has no rate for, left out of the dollar totals.`}
+        </Text>
+      )}
+      <Text size="small" color="color.text.subtlest">
+        <Strong>Benchmark:</Strong> about 20 minutes and $58 to check one expense report by hand (GBTA, survey data from 2015).
+      </Text>
+    </Stack>
+  );
+}
+
+ForgeReconciler.render(<App />);

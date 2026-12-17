@@ -5,8 +5,14 @@ import { loadPolicy } from './adapters/confluence.js';
 import { llmExtract } from './adapters/llm.js';
 import { createService } from './core/service.js';
 import { summarize } from './core/rules.js';
+import * as store from './adapters/store.js';
+import { createAutopilot, autopilotProjects } from './core/autopilot.js';
+import { buildStats } from './core/stats.js';
 
 const service = createService({ jira, loadPolicy, llmExtract });
+// Autopilot runs from an event with no user, so it reads Jira as the app.
+const appService = createService({ jira: jira.asApp, loadPolicy, llmExtract });
+const autopilot = createAutopilot({ service: appService, jira: jira.asApp, store, envProjects: process.env.AUTOPILOT_PROJECTS });
 
 // Rovo passes the inputs it extracted plus a `context` object. Prefer the issue the user
 // is looking at; fall back to the key the model extracted from the conversation.
@@ -81,7 +87,12 @@ const resolver = new Resolver();
 
 resolver.define('check', async ({ payload, context }) => {
   try {
-    return { ok: true, result: await service.check(context?.extension?.issue?.key, { fresh: payload?.fresh === true }) };
+    const key = context?.extension?.issue?.key;
+    const [result, autopilotRecord] = await Promise.all([
+      service.check(key, { fresh: payload?.fresh === true }),
+      store.getRecord(key).catch(() => null),
+    ]);
+    return { ok: true, result, autopilot: autopilotRecord };
   } catch (e) {
     return failure(e);
   }
@@ -96,3 +107,65 @@ resolver.define('post', async ({ context }) => {
 });
 
 export const panelResolver = resolver.getDefinitions();
+
+// ---------- Autopilot (trigger on avi:jira:created:issue) ----------
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function autopilotHandler(event) {
+  const key = event?.issue?.key;
+  if (!key) return;
+  // Files added on the create screen land a moment after the issue; give them time.
+  await sleep(6000);
+  try {
+    const out = await autopilot.run(key, event?.issue?.fields?.project?.key);
+    console.log(`Autopilot ${key}:`, out.skipped || `${out.record.verdictLabel} in ${out.record.seconds}s`);
+  } catch (e) {
+    console.error(`Autopilot failed on ${key}:`, e);
+    await store.release(key).catch(() => {});
+  }
+}
+
+// ---------- Spend Control project page ----------
+
+const spend = new Resolver();
+
+spend.define('overview', async ({ context }) => {
+  try {
+    const projectKey = context?.extension?.project?.key;
+    const [audit, records, settings, canAdmin] = await Promise.all([
+      service.audit(projectKey),
+      store.listRecords(projectKey).catch(() => []),
+      store.getSettings().catch(() => null),
+      jira.canAdminProject(projectKey).catch(() => false),
+    ]);
+    const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
+    return {
+      ok: true,
+      projectKey,
+      autopilotOn: projects.includes(projectKey),
+      canAdmin,
+      policySource: audit.policySource,
+      policyNote: audit.policyNote,
+      stats: buildStats(audit.results, records),
+    };
+  } catch (e) {
+    return failure(e);
+  }
+});
+
+spend.define('setAutopilot', async ({ payload, context }) => {
+  try {
+    const projectKey = context?.extension?.project?.key;
+    if (!(await jira.canAdminProject(projectKey))) return { ok: false, error: 'Only a project admin can switch Autopilot on or off.' };
+    const settings = await store.getSettings().catch(() => null);
+    const current = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS).filter((p) => p !== projectKey);
+    const projects = payload?.on ? [...current, projectKey] : current;
+    await store.setSettings({ ...(settings || {}), projects });
+    return { ok: true, autopilotOn: projects.includes(projectKey) };
+  } catch (e) {
+    return failure(e);
+  }
+});
+
+export const spendResolver = spend.getDefinitions();

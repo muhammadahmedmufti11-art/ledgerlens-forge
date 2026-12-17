@@ -1,0 +1,46 @@
+// Forge key-value storage: Autopilot's verdict records (for Spend Control) and settings.
+import { kvs, WhereConditions } from '@forge/kvs';
+
+const REC = 'verdict:';
+
+export async function getRecord(issueKey) {
+  return (await kvs.get(REC + issueKey)) || null;
+}
+
+export async function putRecord(rec) {
+  await kvs.set(REC + rec.issueKey, rec);
+}
+
+/** Claims an issue so a retried event does not review it twice. Returns false if already claimed. */
+export async function claim(issueKey) {
+  const key = `claim:${issueKey}`;
+  if (await kvs.get(key)) return false;
+  await kvs.set(key, { at: new Date().toISOString() });
+  return true;
+}
+
+export async function listRecords(projectKey, max = 300) {
+  const out = [];
+  let cursor;
+  do {
+    let q = kvs.query().where('key', WhereConditions.beginsWith(`${REC}${projectKey}-`)).limit(100);
+    if (cursor) q = q.cursor(cursor);
+    const page = await q.getMany();
+    out.push(...page.results.map((r) => r.value));
+    cursor = page.nextCursor;
+  } while (cursor && out.length < max);
+  return out;
+}
+
+export async function getSettings() {
+  return (await kvs.get('settings')) || null;
+}
+
+export async function setSettings(settings) {
+  await kvs.set('settings', settings);
+}
+
+/** Lets a failed review be tried again by a later event. */
+export async function release(issueKey) {
+  await kvs.delete(`claim:${issueKey}`);
+}

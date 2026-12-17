@@ -59,7 +59,18 @@ export function createService(deps) {
       console.warn('Duplicate scan skipped:', e.message);
     }
     const result = evaluateRequest(req, policy.index, policy.retriever, { others, dupScanFailed });
-    return { ...result, aiAssisted: req.aiAssisted || [], policySource: policy.source, policyNote: policy.note || null, labels: issue.fields?.labels || [] };
+    return {
+      ...result,
+      summary: issue.fields?.summary || '',
+      created: issue.fields?.created || null,
+      reporter: issue.fields?.reporter?.displayName || null,
+      projectKey,
+      usdAmount: toUsd(result.request.amount, result.request.currency, policy.index.rates),
+      aiAssisted: req.aiAssisted || [],
+      policySource: policy.source,
+      policyNote: policy.note || null,
+      labels: issue.fields?.labels || [],
+    };
   }
 
   async function searchPolicy(question) {
@@ -84,10 +95,10 @@ export function createService(deps) {
     };
   }
 
-  async function postReview(issueKey) {
-    const result = await check(issueKey);
+  async function postReview(issueKey, { result: given, autopilot = null } = {}) {
+    const result = given || (await check(issueKey));
     const label = VERDICT_LABELS[result.verdict];
-    await jira.addComment(issueKey, reviewAdf(result));
+    await jira.addComment(issueKey, reviewAdf(result, { autopilot }));
     let labelNote = null;
     try {
       await jira.setVerdictLabel(issueKey, label, result.labels.filter((l) => l.startsWith('lens-')));
@@ -102,6 +113,37 @@ export function createService(deps) {
       }
     }
     return { posted: true, issueKey, verdict: result.verdictLabel, label: labelNote ? null : label, labelNote, approver: result.approver, summary: summarize(result) };
+  }
+
+  /** Every request raised in the project in the last 60 days, checked. Feeds Spend Control. */
+  async function audit(projectKey, max = 100) {
+    if (!projectKey) throw new Error('No project given.');
+    const policy = await loadPolicy();
+    const issues = await jira.recentProjectIssues(projectKey, 60, max);
+    const all = issues.map((i) => extractRequest(i, policy.index.matrix));
+    const results = issues.map((issue, n) => {
+      const r = evaluateRequest(all[n], policy.index, policy.retriever, { others: all });
+      return {
+        issueKey: issue.key,
+        summary: issue.fields?.summary || '',
+        created: issue.fields?.created || null,
+        reporter: issue.fields?.reporter?.displayName || null,
+        open: issue.fields?.status?.statusCategory?.key !== 'done',
+        verdict: r.verdict,
+        verdictLabel: r.verdictLabel,
+        approver: r.approver,
+        amount: r.request.amount,
+        currency: r.request.currency,
+        usdAmount: toUsd(r.request.amount, r.request.currency, policy.index.rates),
+        category: r.request.category,
+        vendor: r.request.vendor,
+        duplicateOf: r.duplicates.filter((m) => m.strength >= 2).map((m) => m.issueKey),
+        split: r.split,
+        overCap: r.checks.some((c) => c.id === 'hard-limit' && c.status === 'fail'),
+        problems: r.checks.filter((c) => c.status === 'fail' || c.status === 'warn').map((c) => c.message),
+      };
+    });
+    return { projectKey, policySource: policy.source, policyNote: policy.note || null, results };
   }
 
   async function triage(projectKey, max = 15) {
@@ -128,7 +170,15 @@ export function createService(deps) {
     return { projectKey, count: rows.length, policySource: policy.source, requests: rows };
   }
 
-  return { check, searchPolicy, postReview, triage };
+  return { check, searchPolicy, postReview, triage, audit };
+}
+
+/** Converts to the policy currency (USD in the sample) with the policy's own rate table. */
+export function toUsd(amount, currency, rates = {}) {
+  if (amount == null) return null;
+  if (!currency || currency === 'USD') return amount;
+  const rate = rates[currency];
+  return rate ? Math.round(amount * rate * 100) / 100 : null;
 }
 
 function passagesInstruction(n) {
@@ -150,15 +200,18 @@ function link(text, href) {
   return t(text, [{ type: 'link', attrs: { href } }]);
 }
 
-export function reviewAdf(result) {
+export function reviewAdf(result, { autopilot = null } = {}) {
   const panelType = { ready: 'success', escalate: 'note', needs_info: 'warning', blocked: 'error' }[result.verdict];
   const r = result.request;
   const amount = r.amount == null ? 'unknown amount' : `${r.currency || ''} ${r.amount.toLocaleString('en-US')}`.trim();
   const headline = [t(`LedgerLens: ${result.verdictLabel}`, [{ type: 'strong' }])];
   const facts = `${amount}${r.category ? ` · ${r.category}` : ''}${r.vendor ? ` · ${r.vendor}` : ''}`;
-  const content = [
-    { type: 'panel', attrs: { panelType }, content: [p(...headline), p(t(facts))] },
-  ];
+  const content = [];
+  if (autopilot) {
+    const when = autopilot.seconds != null ? ` ${autopilot.seconds} seconds after it was raised` : '';
+    content.push(p(t(`🤖 LedgerLens Autopilot reviewed this request${when}, before anyone opened it.`, [{ type: 'em' }])));
+  }
+  content.push({ type: 'panel', attrs: { panelType }, content: [p(...headline), p(t(facts))] });
   if (result.verdict === 'ready' || result.verdict === 'escalate') content.push(p(t('Approver: ', [{ type: 'strong' }]), t(result.approver)));
   content.push({
     type: 'bulletList',
@@ -172,6 +225,9 @@ export function reviewAdf(result) {
         return { type: 'listItem', content: [p(...parts)] };
       }),
   });
+  if (autopilot?.links?.length) {
+    content.push(p(t('Linked: ', [{ type: 'strong' }]), t(autopilot.links.map((l) => l.text).join('; ') + '.')));
+  }
   if (result.aiAssisted?.length) content.push(p(t(`Fields read with Forge LLM: ${result.aiAssisted.join(', ')}. Please confirm them.`, [{ type: 'em' }])));
   if (result.policyNote) content.push(p(t(result.policyNote, [{ type: 'em' }])));
   content.push(p(t('LedgerLens checks requests against policy. A person still makes the approval decision.', [{ type: 'em' }])));

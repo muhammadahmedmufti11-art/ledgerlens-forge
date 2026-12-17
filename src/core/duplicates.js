@@ -51,7 +51,12 @@ export function findDuplicates(req, others, { windowDays = 60, limit = null } = 
   // Split purchasing: same requester + vendor, each under the limit, together over it.
   let split = null;
   if (limit != null && Number.isFinite(limit) && req.amount != null && req.amount <= limit) {
-    const related = matches.filter((m) => m.strength === 1); // exact duplicates are reported separately
+    // Exact duplicates are reported separately. A resubmission of the same item (same amount)
+    // is counted once, so the split total is not inflated by a duplicate.
+    const related = [];
+    for (const m of matches.filter((x) => x.strength === 1).sort((a, b) => b.daysApart - a.daysApart)) {
+      if (!related.some((r) => r.amount != null && m.amount != null && Math.abs(r.amount - m.amount) <= Math.max(0.01, m.amount * 0.01))) related.push(m);
+    }
     const total = related.reduce((s, m) => s + (m.amount || 0), req.amount);
     if (related.length && total > limit) split = { total, limit, issues: related.map((m) => m.issueKey) };
   }

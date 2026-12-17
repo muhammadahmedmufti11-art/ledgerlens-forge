@@ -1,7 +1,7 @@
 // Creates the demo finance requests (with small placeholder receipts) in a Jira project, making the project if needed.
 // Usage: ATLASSIAN_SITE=... ATLASSIAN_EMAIL=... ATLASSIAN_API_TOKEN=... PROJECT_KEY=FIN ISSUE_TYPE=Task npm run seed:jira
 // For a Jira Service Management project, set ISSUE_TYPE to the request's issue type (often "Service Request").
-import { DEMO_REQUESTS } from '../demo/requests.js';
+import { DEMO_REQUESTS, LIVE_REQUEST } from '../demo/requests.js';
 import { call, requireEnv } from './atlassian-http.js';
 
 requireEnv();
@@ -44,8 +44,9 @@ const existing = await call('/rest/api/3/search/jql', {
 const have = new Set((existing.issues || []).map((i) => i.fields.summary));
 const only = SEED_ONLY ? new Set(SEED_ONLY.split(',').map((n) => Number(n))) : null;
 
-for (const [i, r] of DEMO_REQUESTS.entries()) {
-  if (only && !only.has(i + 1)) continue;
+// Request 10 is the one raised live in the video; it is only created when SEED_ONLY names it.
+for (const [i, r] of [...DEMO_REQUESTS, LIVE_REQUEST].entries()) {
+  if (only ? !only.has(i + 1) : i >= DEMO_REQUESTS.length) continue;
   if (have.has(r.summary)) {
     console.log(`exists  ${r.summary}`);
     continue;

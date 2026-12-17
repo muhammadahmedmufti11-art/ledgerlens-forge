@@ -114,6 +114,8 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
   if (dup.split) {
     add('split', 'warn', `Together with ${dup.split.issues.join(', ')} this comes to ${fmt(dup.split.total, req.currency)}, over the ${fmt(dup.split.limit, req.currency)} limit. This may be a split purchase.`, 'split purchase splitting avoid approval limit');
     if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;
+    // Treated as one purchase, the total is over the line-manager limit, so the senior approver signs.
+    if (row?.approver && approver === 'Line manager') approver = row.approver;
   }
 
   const missing = checks.filter((c) => c.status === 'fail' && ['amount', 'category', 'justification', 'receipt'].includes(c.id));

@@ -8,6 +8,11 @@ Built on Atlassian Forge for Codegeist 2026 (Apps for Specialized Industries: fi
 
 Finance teams approve spend from Jira Service Management queues, but the rules live in Confluence pages nobody reads. Approvers re-check limits by hand, requesters get bounced for missing receipts days later, and duplicate or split claims slip through because no one compares requests side by side.
 
+## Autopilot and Spend Control
+
+- **Autopilot** (`trigger` on `avi:jira:created:issue`): every new request in a switched-on project is checked within seconds, gets a cited review comment, a `lens-*` label, and issue links to the original it duplicates or the other parts of a split purchase. On by default for the project key `FIN`; set the `AUTOPILOT_PROJECTS` Forge variable (comma-separated keys) or use the switch on Spend Control.
+- **Spend Control** (`jira:projectPage`): held before payment, split purchases caught, median time to verdict, verdict and category charts, and the list of requests that still need a person.
+
 ## What LedgerLens does
 
 | | |

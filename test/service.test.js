@@ -118,3 +118,17 @@ test('withKnownFacts reuses an amount read at review time, and never overwrites 
   assert.equal(withKnownFacts({ amount: 50, currency: 'USD', category: null }, rec).amount, 50);
   assert.equal(withKnownFacts(req, undefined), req);
 });
+
+test('triage and audit reuse facts saved at review time for a loosely written amount', async () => {
+  const loose = [{ summary: 'Team dinner after launch', description: 'Took the team out to celebrate. About eleven hundred pounds for 8 people, receipt attached.' }];
+  const jira = createMockJira(loose);
+  const plain = createService({ jira, loadPolicy, llmExtract: null });
+  const before = await plain.triage('FIN', 5);
+  assert.equal(before.requests[0].amount, null);
+  const svc = createService({ jira, loadPolicy, llmExtract: null, loadKnown: async () => [{ issueKey: 'FIN-1', amount: 1100, currency: 'GBP' }] });
+  const t = await svc.triage('FIN', 5);
+  assert.equal(t.requests[0].amount, 1100);
+  assert.notEqual(t.requests[0].verdict, 'Missing information');
+  const a = await svc.audit('FIN');
+  assert.equal(a.results[0].amount, 1100);
+});

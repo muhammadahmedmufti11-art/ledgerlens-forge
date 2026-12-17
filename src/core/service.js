@@ -24,7 +24,14 @@ export function withKnownFacts(req, rec) {
 }
 
 export function createService(deps) {
-  const { jira, loadPolicy, llmExtract } = deps;
+  const { jira, loadPolicy, llmExtract, loadKnown } = deps;
+
+  // Facts saved at each request's last review (see withKnownFacts), keyed by issue.
+  async function knownFacts(projectKey) {
+    if (!loadKnown) return {};
+    const recs = await loadKnown(projectKey).catch(() => []);
+    return Object.fromEntries((recs || []).map((r) => [r.issueKey, r]));
+  }
 
   async function enrich(req, issue, index) {
     // The LLM only fills facts that are written in the request but phrased loosely
@@ -129,10 +136,11 @@ export function createService(deps) {
   }
 
   /** Every request raised in the project in the last 60 days, checked. Feeds Spend Control. */
-  async function audit(projectKey, max = 100, { known = {} } = {}) {
+  async function audit(projectKey, max = 100, { known: given } = {}) {
     if (!projectKey) throw new Error('No project given.');
     const policy = await loadPolicy();
     const issues = await jira.recentProjectIssues(projectKey, 60, max);
+    const known = given || (await knownFacts(projectKey));
     // Facts the LLM read when the request was first reviewed (a loosely written amount,
     // like "about eleven hundred pounds") are reused, so Spend Control and the review agree.
     const all = issues.map((i) => withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key]));
@@ -156,6 +164,7 @@ export function createService(deps) {
         split: r.split,
         overCap: r.checks.some((c) => c.id === 'hard-limit' && c.status === 'fail'),
         problems: r.checks.filter((c) => c.status === 'fail' || c.status === 'warn').map((c) => c.message),
+        escalation: r.checks.find((c) => c.id === 'escalation')?.message || null,
       };
     });
     return { projectKey, policySource: policy.source, policyNote: policy.note || null, results };
@@ -165,9 +174,10 @@ export function createService(deps) {
     if (!projectKey) throw new Error('No project given. Name one, like FIN.');
     const policy = await loadPolicy();
     const issues = await jira.openProjectIssues(projectKey, max);
-    const all = (await jira.recentProjectIssues(projectKey, 60).catch(() => issues)).map((i) => extractRequest(i, policy.index.matrix));
+    const known = await knownFacts(projectKey);
+    const all = (await jira.recentProjectIssues(projectKey, 60).catch(() => issues)).map((i) => withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key]));
     const rows = issues.map((i) => {
-      const req = extractRequest(i, policy.index.matrix);
+      const req = withKnownFacts(extractRequest(i, policy.index.matrix), known[i.key]);
       const r = evaluateRequest(req, policy.index, policy.retriever, { others: all });
       return {
         issueKey: i.key,

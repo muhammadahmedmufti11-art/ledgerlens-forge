@@ -36,7 +36,8 @@ const tile = xcss({
   borderWidth: 'border.width',
   backgroundColor: 'elevation.surface.raised',
   flexGrow: 1,
-  minWidth: '200px',
+  flexBasis: '0px',
+  minWidth: '180px',
 });
 
 const panel = xcss({ paddingTop: 'space.200', width: '100%' });
@@ -233,7 +234,7 @@ function App() {
     <Stack space="space.300">
       <Inline spread="space-between" alignBlock="center" shouldWrap>
         <Stack space="space.050">
-          <Heading size="large">{`Spend Control · ${state.projectKey}`}</Heading>
+          <Heading size="large">{`Requests in ${state.projectKey}`}</Heading>
           <Text color="color.text.subtle">
             {`Every request raised in the last 60 days, checked against ${
               state.policySource === 'confluence' ? 'your Confluence finance policy' : 'the sample finance policy'
@@ -287,7 +288,7 @@ function App() {
           value={tiles.splits.count ? usd(tiles.splits.usd) : '0'}
           detail={tiles.splits.count ? `${plural(tiles.splits.count, 'group')} sent to a senior approver` : 'None found'}
         />
-        <Tile label="Time to verdict" value={speed} detail="Median for Autopilot reviews, from request raised to review posted." />
+        <Tile label="Time to verdict" value={speed} detail="Median Autopilot review, from request raised to review posted" />
         <Tile label="Requests checked" value={String(tiles.checked)} detail="Each one against the live Confluence policy" />
       </Inline>
 

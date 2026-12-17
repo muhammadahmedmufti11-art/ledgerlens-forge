@@ -85,7 +85,8 @@ export function buildStats(results, records = []) {
       amount: r.amount,
       currency: r.currency,
       approver: r.verdict === 'escalate' ? r.approver : null,
-      why: r.problems[0] || '',
+      // An escalation tier names the final approver, so show it beside the first finding.
+      why: [r.problems[0], r.escalation].filter((x, i, a) => x && a.indexOf(x) === i).join(' '),
       autopilotSeconds: recordFor.get(r.issueKey)?.seconds ?? null,
     }));
 

@@ -9,9 +9,10 @@ import * as store from './adapters/store.js';
 import { createAutopilot, autopilotProjects, claimKeyFor } from './core/autopilot.js';
 import { buildStats } from './core/stats.js';
 
-const service = createService({ jira, loadPolicy, llmExtract });
+const loadKnown = (projectKey) => store.listRecords(projectKey);
+const service = createService({ jira, loadPolicy, llmExtract, loadKnown });
 // Autopilot runs from an event with no user, so it reads Jira as the app.
-const appService = createService({ jira: jira.asApp, loadPolicy, llmExtract });
+const appService = createService({ jira: jira.asApp, loadPolicy, llmExtract, loadKnown });
 const autopilot = createAutopilot({ service: appService, jira: jira.asApp, store, envProjects: process.env.AUTOPILOT_PROJECTS });
 
 // Rovo passes the inputs it extracted plus a `context` object. Prefer the issue the user

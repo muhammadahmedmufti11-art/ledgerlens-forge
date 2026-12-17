@@ -1,5 +1,6 @@
 // Forge entry points: Rovo agent actions and the issue panel resolver.
 import Resolver from '@forge/resolver';
+import { Queue } from '@forge/events';
 import * as jira from './adapters/jira.js';
 import { loadPolicy, resetPolicyCache, policyPageInfo } from './adapters/confluence.js';
 import { ensurePolicyPages, raiseDemoRequests } from './adapters/demo.js';
@@ -160,26 +161,32 @@ export async function autopilotHandler(event) {
 // Someone edits a finance-policy page: every open request Autopilot reviewed is checked
 // against the new version, and the ones whose verdict changes get a comment saying why.
 
+const recheckQueue = new Queue({ key: 'policy-recheck' });
+
+// The trigger only decides whether the edited page is policy, then hands each Autopilot
+// project to the queue, whose consumer has time to check every open request.
 export async function policyWatchHandler(event) {
   const pageId = event?.content?.id;
   if (!pageId) return;
   try {
     const info = await policyPageInfo(pageId);
     if (!info.isPolicy) return;
-    resetPolicyCache();
     const settings = await store.getSettings().catch(() => null);
     const projects = autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS);
     const change = { page: info.page, version: info.version, url: info.url };
-    const started = Date.now();
-    for (const projectKey of projects) {
-      const budgetMs = Math.max(10000, 240000 - (Date.now() - started));
-      const out = await recheck.run(projectKey, change, { budgetMs });
-      await store.putPolicyChange(projectKey, recheck.summarizeChange(change, [out]));
-      console.log(`Policy ${info.page} v${info.version}: ${projectKey} re-checked ${out.checked.length}, ${out.flips.length} changed, ${out.remaining.length} left`);
-    }
+    if (projects.length) await recheckQueue.push(projects.map((projectKey) => ({ body: { projectKey, change } })));
   } catch (e) {
     console.error(`Policy watch failed on page ${pageId}:`, e);
   }
+}
+
+export async function policyRecheckConsumer(event) {
+  const { projectKey, change } = event?.body || {};
+  if (!projectKey || !change) return;
+  resetPolicyCache();
+  const out = await recheck.run(projectKey, change, { budgetMs: 240000 });
+  await store.putPolicyChange(projectKey, recheck.summarizeChange(change, [out]));
+  console.log(`Policy ${change.page} v${change.version}: ${projectKey} re-checked ${out.checked.length}, ${out.flips.length} changed, ${out.remaining.length} left`);
 }
 
 // ---------- Spend Control project page ----------

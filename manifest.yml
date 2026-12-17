@@ -159,6 +159,11 @@ modules:
       filter:
         ignoreSelf: true
 
+  consumer:
+    - key: ledgerlens-policy-recheck
+      queue: policy-recheck
+      function: policy-recheck
+
   jira:projectPage:
     - key: ledgerlens-spend-control
       resource: spend
@@ -192,6 +197,8 @@ modules:
       handler: index.spendResolver
     - key: policy-watch
       handler: index.policyWatchHandler
+    - key: policy-recheck
+      handler: index.policyRecheckConsumer
       timeoutSeconds: 300
 
 resources:

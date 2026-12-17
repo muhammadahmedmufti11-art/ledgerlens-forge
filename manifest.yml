@@ -156,8 +156,6 @@ modules:
       function: policy-watch
       events:
         - avi:confluence:updated:page
-      filter:
-        ignoreSelf: true
 
   consumer:
     - key: ledgerlens-policy-recheck

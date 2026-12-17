@@ -193,6 +193,13 @@ resources:
     path: static
 
 app:
+  rovo:
+    tag: ledger
+    description: Checks spend requests against your Confluence finance policy and cites the clause
+    keywords:
+      - expense
+      - finance-policy
+      - approvals
   compatibility:
     jira:
       required: true

@@ -89,7 +89,7 @@ async function finish(code) {
   const find = (frag) => tools.find((t) => t.name.includes(frag))?.name;
   const calls = [
     [find('check-expense'), { issueKey: 'FIN-5' }],
-    [find('search-finance'), { query: 'Do I need a receipt for a USD 80 taxi?' }],
+    [find('search-finance'), { question: 'Do I need a receipt for a USD 80 taxi?' }],
     [find('duplicate'), { issueKey: 'FIN-3' }],
     [find('triage'), { projectKey: 'FIN' }],
   ];

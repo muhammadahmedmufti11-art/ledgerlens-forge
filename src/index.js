@@ -1,7 +1,8 @@
 // Forge entry points: Rovo agent actions and the issue panel resolver.
 import Resolver from '@forge/resolver';
 import * as jira from './adapters/jira.js';
-import { loadPolicy } from './adapters/confluence.js';
+import { loadPolicy, resetPolicyCache } from './adapters/confluence.js';
+import { ensurePolicyPages, raiseDemoRequests } from './adapters/demo.js';
 import { llmExtract } from './adapters/llm.js';
 import { createService } from './core/service.js';
 import { summarize, approverFor } from './core/rules.js';
@@ -241,6 +242,28 @@ spend.define('catchUp', async ({ context }) => {
       else done.add(key);
     }
     return { ok: true, reviewed, remaining: Math.max(0, todo.length - reviewed - todo.filter((k) => done.has(k)).length) };
+  } catch (e) {
+    return failure(e);
+  }
+});
+
+// One-click demo for judges and first-time admins. The page calls 'policy' once, then
+// 'requests' until none remain. Requests are raised as the admin, so Autopilot reviews them.
+spend.define('setupDemo', async ({ payload, context }) => {
+  try {
+    const projectKey = context?.extension?.project?.key;
+    if (!(await jira.canAdminProject(projectKey, context?.accountId))) return { ok: false, error: 'Only a project admin can set up the demo.' };
+    if (payload?.stage === 'policy') {
+      const policy = await ensurePolicyPages(projectKey);
+      resetPolicyCache();
+      const settings = (await store.getSettings().catch(() => null)) || {};
+      const projects = [...new Set([...autopilotProjects(settings, process.env.AUTOPILOT_PROJECTS), projectKey])];
+      const approvers = { ...(settings.approvers || {}) };
+      if (context?.accountId) for (const role of await service.approverRoles().catch(() => [])) approvers[role] = approvers[role] || context.accountId;
+      await store.setSettings({ ...settings, projects, approvers });
+      return { ok: true, policy };
+    }
+    return { ok: true, ...(await raiseDemoRequests(projectKey)) };
   } catch (e) {
     return failure(e);
   }

@@ -15,7 +15,6 @@ import ForgeReconciler, {
   Spinner,
   Stack,
   StackBarChart,
-  Strong,
   Tab,
   TabList,
   TabPanel,
@@ -111,6 +110,61 @@ function AuditTrail({ rows }) {
   );
 }
 
+// One click sets up a working demo on a fresh site: the policy in Confluence, Autopilot on,
+// approvers mapped, and nine sample requests that Autopilot then reviews.
+function DemoSetup({ projectKey, onDone }) {
+  const [step, setStep] = useState(null);
+  const [error, setError] = useState(null);
+  const fail = (msg) => {
+    setStep(null);
+    setError(msg);
+  };
+  const run = async () => {
+    setError(null);
+    setStep('Writing the finance policy to Confluence…');
+    const pol = await invoke('setupDemo', { stage: 'policy' });
+    if (!pol.ok) return fail(pol.error);
+    const where = pol.policy?.created ? `Policy pages created in the ${pol.policy.spaceName} space. ` : 'Using the policy pages you already have. ';
+    let raised = 0;
+    for (let i = 0; i < 10; i++) {
+      setStep(`${where}Raising sample requests (${raised} so far)…`);
+      const res = await invoke('setupDemo', { stage: 'requests' });
+      if (!res.ok) return fail(res.error);
+      raised += res.raised?.length || 0;
+      if (!res.remaining) break;
+    }
+    // Autopilot reviews each request a few seconds after it is raised; wait for the reviews.
+    for (let i = 0; i < 20; i++) {
+      setStep(`${where}${raised} requests raised. Autopilot is reviewing them…`);
+      await new Promise((r) => setTimeout(r, 4000));
+      const o = await invoke('overview');
+      if (o.ok && o.stats?.tiles?.autopilot?.count >= raised) break;
+    }
+    setStep(null);
+    onDone();
+  };
+  return (
+    <SectionMessage
+      appearance="discovery"
+      title="Try LedgerLens with sample data"
+      actions={step ? [] : [<SectionMessageAction key="go" onClick={run}>Set up the demo</SectionMessageAction>]}
+    >
+      <Stack space="space.100">
+        <Text>
+          {`Writes a sample expense policy and approval matrix to Confluence (labelled finance-policy), switches Autopilot on for ${projectKey}, maps every approver role to you, and raises nine sample requests. Autopilot reviews each one with cited policy.`}
+        </Text>
+        {step && (
+          <Inline space="space.100" alignBlock="center">
+            <Spinner size="small" />
+            <Text>{step}</Text>
+          </Inline>
+        )}
+        {error && <Text color="color.text.danger">{error}</Text>}
+      </Stack>
+    </SectionMessage>
+  );
+}
+
 function Approvers({ roles, approvers, canAdmin, onSave }) {
   const [map, setMap] = useState(approvers || {});
   const [saving, setSaving] = useState(false);
@@ -193,10 +247,13 @@ function App() {
   const { tiles, byVerdict, byCategory, attention } = state.stats;
   if (!tiles.checked) {
     return (
-      <EmptyState
-        header="No spend requests in the last 60 days"
-        description="Raise an expense or purchase request in this project and LedgerLens will check it against your finance policy."
-      />
+      <Stack space="space.300">
+        <EmptyState
+          header="No spend requests in the last 60 days"
+          description="Raise an expense or purchase request in this project and LedgerLens will check it against your finance policy."
+        />
+        {state.canAdmin && <DemoSetup projectKey={state.projectKey} onDone={async () => setState({ loading: false, ...(await invoke('overview')) })} />}
+      </Stack>
     );
   }
 
@@ -288,7 +345,7 @@ function App() {
           detail={tiles.splits.count ? `${plural(tiles.splits.count, 'group')} sent to a senior approver` : 'None found'}
         />
         <Tile label="Time to verdict" value={speed} detail="Median, raised to review posted" />
-        <Tile label="Requests checked" value={String(tiles.checked)} detail="Against the live Confluence policy" />
+        <Tile label="Requests checked" value={String(tiles.checked)} detail={state.policySource === 'confluence' ? 'Against the live Confluence policy' : 'Against the sample policy'} />
       </Inline>
 
       <Inline space="space.300" shouldWrap alignBlock="start">
@@ -344,9 +401,6 @@ function App() {
           {`${plural(tiles.unconverted, 'request')} in a currency the policy has no rate for, left out of the dollar totals.`}
         </Text>
       )}
-      <Text size="small" color="color.text.subtlest">
-        <Strong>For comparison:</Strong> a 2015 GBTA survey put a manual expense-report check at about 20 minutes and $58.
-      </Text>
     </Stack>
   );
 }

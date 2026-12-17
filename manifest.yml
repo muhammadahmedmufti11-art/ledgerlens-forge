@@ -218,4 +218,8 @@ permissions:
     - read:page:confluence
     - read:label:confluence
     - read:confluence-content.summary
+    - read:space:confluence
+    - write:space:confluence
+    - write:page:confluence
+    - write:label:confluence
     - storage:app

@@ -9,6 +9,11 @@ import { DEFAULT_POLICY_PAGES } from '../data/default-policy.js';
 const TTL_MS = 5 * 60 * 1000;
 let cache = null; // survives between invocations while the function stays warm
 
+/** Forget the cached policy, e.g. after the demo setup writes new pages. */
+export function resetPolicyCache() {
+  cache = null;
+}
+
 export function policyLabel() {
   return (process.env.POLICY_LABEL || 'finance-policy').trim();
 }

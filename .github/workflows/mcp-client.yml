@@ -1,0 +1,46 @@
+name: Outside MCP client test
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: start or finish
+        required: true
+        default: start
+      code:
+        description: authorization code (finish only)
+        required: false
+      start_run_id:
+        description: run id of the start run (finish only)
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start
+        if: inputs.step == 'start'
+        run: node scripts/mcp-client.mjs start
+      - uses: actions/upload-artifact@v4
+        if: inputs.step == 'start'
+        with:
+          name: mcp-state
+          path: mcp-state/
+          retention-days: 1
+      - uses: actions/download-artifact@v4
+        if: inputs.step == 'finish'
+        with:
+          name: mcp-state
+          path: mcp-state/
+          run-id: ${{ inputs.start_run_id }}
+          github-token: ${{ github.token }}
+      - name: Finish
+        if: inputs.step == 'finish'
+        env:
+          CODE: ${{ inputs.code }}
+        run: node scripts/mcp-client.mjs finish "$CODE"

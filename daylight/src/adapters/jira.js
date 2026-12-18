@@ -115,3 +115,15 @@ export async function createIssue(projectKey, summary, descriptionText) {
   });
   return json(res, 'Creating a demo request');
 }
+
+/** Writes a plain-text description as the current user, so Jira's own edit permission applies. */
+export async function setDescription(issueKey, text) {
+  const doc = { type: 'doc', version: 1, content: text.split('\n').map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] })) };
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { description: doc } }),
+  });
+  if (!res.ok) throw new Error(res.status === 403 ? 'You cannot edit this work item.' : `Jira did not save the example (${res.status}).`);
+  return true;
+}

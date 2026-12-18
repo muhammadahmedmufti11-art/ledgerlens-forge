@@ -145,7 +145,15 @@ function App() {
   if (!r.lines.length) {
     return (
       <SectionMessage appearance="information" title="No payment found in this request">
-        <Text>Describe what is planned, who it is for (name and NPI), the date and the amounts. For a meal, add "Attendees:" with one person per line, or attach a sign-in sheet CSV.</Text>
+        <Stack space="space.150">
+          <Text>Describe what is planned, who it is for (name and NPI), the date and the amounts. For a meal, add "Attendees:" with one person per line, or attach a sign-in sheet CSV.</Text>
+          <Inline>
+            <Button isDisabled={!!busy} onClick={() => act('example', {}, 'Example request added to the description.')}>
+              {busy === 'example' ? 'Adding' : 'Fill in an example request'}
+            </Button>
+          </Inline>
+          {note && <Text>{note.text}</Text>}
+        </Stack>
       </SectionMessage>
     );
   }

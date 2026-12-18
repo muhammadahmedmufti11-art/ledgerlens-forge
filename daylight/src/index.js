@@ -149,6 +149,19 @@ panel.define('check', async ({ context }) => {
     return failure(e);
   }
 });
+panel.define('example', async ({ context }) => {
+  try {
+    const key = context?.extension?.issue?.key;
+    const d = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
+    await jira.setDescription(
+      key,
+      `Lunch and learn for Dr. Rachel Whitfield (NPI 1900000054) on ${d} at her clinic in Austin, TX.\nLunch $180 for 6 attendees, no alcohol.\nSigned agreement attached.`
+    );
+    return { ok: true };
+  } catch (e) {
+    return failure(e);
+  }
+});
 panel.define('record', async ({ payload, context }) => {
   try {
     const key = context?.extension?.issue?.key;

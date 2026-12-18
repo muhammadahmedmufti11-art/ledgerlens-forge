@@ -1,6 +1,6 @@
 // Puts the pieces together: request text in, verdict out, ledger kept. No Forge imports here,
 // so it runs in tests with fakes for Jira, the NPI registry, Confluence and storage.
-import { extractEngagement } from './extract.js';
+import { extractEngagement, matchKnownName, searchKnown } from './extract.js';
 import { evaluateEngagement } from './review.js';
 import { ledgerFor } from './ledger.js';
 import { thresholdsFor, cycleFor, phaseOn, programYearOf } from './thresholds.js';
@@ -11,8 +11,17 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
   async function checkText(text, { key = null, lines = null } = {}) {
     const today = now();
     const engagement = extractEngagement(text, { today, lines });
+    const ledger = await store.listPayments();
+    if (!engagement.npi) {
+      // "A $40 lunch for Jordan Ellis": a clinician the company already pays is found by name.
+      const hit = matchKnownName(text.split(/\b(?:attendees|attendee list|sign[- ]in sheet|roster|who attended)\s*[:\-]/i)[0], knownClinicians(ledger));
+      if (hit) {
+        engagement.npi = String(hit.npi);
+        engagement.npiFrom = 'name';
+      }
+    }
     const npis = [engagement.npi, ...(engagement.roster || []).map((r) => r.npi)].filter(Boolean);
-    const [registry, policyInfo, ledger] = await Promise.all([nppes.lookupMany(npis), loadPolicy(), store.listPayments()]);
+    const [registry, policyInfo] = await Promise.all([nppes.lookupMany(npis), loadPolicy()]);
     // A request's own earlier payments are replaced, not added to, when it is checked again.
     const records = ledger.filter((p) => !key || p.issueKey !== key);
     const result = evaluateEngagement({
@@ -24,7 +33,7 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
       today,
       requestKey: key,
     });
-    return { ...result, linesFrom: engagement.linesFrom, policySource: policyInfo.source, policyNote: policyInfo.note || null, policyUrl: policyInfo.policy?.url || '', demoRegistry: Object.values(registry).some((h) => h?.demo) };
+    return { ...result, npiFrom: engagement.npiFrom || null, linesFrom: engagement.linesFrom, policySource: policyInfo.source, policyNote: policyInfo.note || null, policyUrl: policyInfo.policy?.url || '', demoRegistry: Object.values(registry).some((h) => h?.demo) };
   }
 
   async function checkIssue(issueKey, { asApp = false } = {}) {
@@ -33,6 +42,30 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
     const { text, rosterFile } = await j.requestText(issue);
     const result = await checkText(text, { key: issueKey });
     return { ...result, issueKey, summary: issue.fields?.summary || '', labels: issue.fields?.labels || [], rosterFile, recorded: (await store.getRequest(issueKey)) || null };
+  }
+
+  /** Clinicians already in the spend ledger, plus the demo records. */
+  function knownClinicians(ledger) {
+    const out = [];
+    for (const p of ledger || []) if (p?.hcp?.lastName) out.push({ ...p.hcp, npi: String(p.npi), inLedger: true });
+    for (const h of nppes.demoClinicians?.() || []) out.push(h);
+    return out;
+  }
+
+  /** Name search that looks at clinicians the company already knows before the national registry. */
+  async function findKnown(query) {
+    const ledger = await store.listPayments();
+    return searchKnown(knownClinicians(ledger), query).map((h) => ({
+      npi: h.npi,
+      name: h.name,
+      credential: h.credential,
+      specialty: h.specialty,
+      practiceState: h.practiceState,
+      licenseStates: h.licenseStates,
+      coveredLabel: h.coveredLabel,
+      inYourLedger: !!h.inLedger,
+      demo: !!h.demo,
+    }));
   }
 
   async function hcpLedger(npi, year = programYearOf(now())) {
@@ -138,5 +171,5 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
     return { programYear: year, rows: out.length, recipients: new Set(out.map((r) => r.Covered_Recipient_NPI)).size, total: Math.round(out.reduce((a, r) => a + Number(r.Total_Amount_of_Payment_USDollars), 0) * 100) / 100, csv: toCsv(out), due: cycleFor(year).submission.end, researchLeftOut: research.length, productMissing, plannedLeftOut: (await store.listPayments()).filter((p) => programYearOf(p.date) === year && p.status === 'planned').length };
   }
 
-  return { checkText, checkIssue, hcpLedger, desk, exportYear };
+  return { checkText, checkIssue, hcpLedger, findKnown, desk, exportYear };
 }

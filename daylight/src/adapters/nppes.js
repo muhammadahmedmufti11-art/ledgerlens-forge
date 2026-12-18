@@ -2,7 +2,7 @@
 // built-in fictional registry; every other NPI goes to the live registry.
 import { fetch } from '@forge/api';
 import { parseNppes } from '../core/npi.js';
-import { demoLookup } from '../data/demo-registry.js';
+import { demoLookup, DEMO_NPIS } from '../data/demo-registry.js';
 
 const BASE = 'https://npiregistry.cms.hhs.gov/api/';
 const cache = new Map(); // warm-function cache, 6 hours
@@ -48,4 +48,9 @@ export async function searchByName({ firstName, lastName, state }) {
   if (state) params.state = String(state).toUpperCase();
   const json = await call(params);
   return (json.results || []).map((r) => parseNppes({ results: [r] }, r.number));
+}
+
+/** The built-in fictional clinicians, parsed like registry results. */
+export function demoClinicians() {
+  return Object.keys(DEMO_NPIS).map((n) => ({ ...parseNppes(demoLookup(n), n), demo: true }));
 }

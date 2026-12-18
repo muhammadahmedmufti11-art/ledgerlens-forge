@@ -86,6 +86,10 @@ export async function lookupHcp(payload) {
       return { ok: true, valid: true, clinician: h, note: 'License states are as reported to the NPI registry, not a license check.' };
     }
     if (!payload?.lastName) return { ok: false, error: 'Give an NPI, or a last name (with first name and state if known).' };
+    const known = await service.findKnown({ firstName: payload.firstName, lastName: payload.lastName, state: payload.state });
+    if (known.length) {
+      return { ok: true, matches: known, source: 'Clinicians your company already pays (spend ledger and demo records)', note: known.some((k) => k.demo) ? 'These are fictional demo records. Use the NPI with check-hcp-engagement or hcp-spend-ledger.' : 'Use the NPI with check-hcp-engagement or hcp-spend-ledger.' };
+    }
     const list = await nppes.searchByName({ firstName: payload.firstName, lastName: payload.lastName, state: payload.state });
     return { ok: true, matches: list.slice(0, 10), note: list.length ? 'Confirm the NPI with the clinician before paying.' : 'No match in the NPI registry.' };
   } catch (e) {

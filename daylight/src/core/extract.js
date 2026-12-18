@@ -20,6 +20,42 @@ export function findHcpName(text) {
   return m ? m[1].trim() : null;
 }
 
+/**
+ * Finds the one clinician the company already knows (its ledger, or the demo records) whose
+ * first and last name appear together in the text, so "a $40 lunch for Jordan Ellis" needs no NPI.
+ * @param {string} text
+ * @param {Array<{npi:string, firstName?:string, lastName?:string}>} known
+ * @returns {object|null} the match, or null when none or more than one clinician fits
+ */
+export function matchKnownName(text, known) {
+  const s = ' ' + String(text || '').toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  const hits = new Map();
+  for (const k of known || []) {
+    const first = String(k?.firstName || '').toLowerCase().trim();
+    const last = String(k?.lastName || '').toLowerCase().trim();
+    if (!k?.npi || !first || !last) continue;
+    if (s.includes(` ${first} ${last} `) || s.includes(` dr ${last} `)) hits.set(String(k.npi), k);
+  }
+  return hits.size === 1 ? [...hits.values()][0] : null;
+}
+
+/** Known clinicians whose names match a name search (last name required, first name and state optional). */
+export function searchKnown(known, { firstName, lastName, state } = {}) {
+  const f = String(firstName || '').toLowerCase().trim();
+  const l = String(lastName || '').toLowerCase().trim();
+  const st = String(state || '').toUpperCase().trim();
+  if (!l) return [];
+  const seen = new Set();
+  return (known || []).filter((k) => {
+    if (!k?.npi || seen.has(String(k.npi))) return false;
+    if (String(k.lastName || '').toLowerCase() !== l) return false;
+    if (f && String(k.firstName || '').toLowerCase() !== f) return false;
+    if (st && k.practiceState !== st && !(k.licenseStates || []).includes(st)) return false;
+    seen.add(String(k.npi));
+    return true;
+  });
+}
+
 export function findDate(text, fallbackYear, today = null) {
   const s = String(text || '');
   let m = s.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);

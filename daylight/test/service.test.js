@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createService } from '../src/core/service.js';
 import { parseNppes } from '../src/core/npi.js';
-import { demoLookup } from '../src/data/demo-registry.js';
+import { demoLookup, DEMO_NPIS } from '../src/data/demo-registry.js';
 import { demoRequests, demoHistoryRecords } from '../src/data/demo-requests.js';
 import { parseHcpPolicy } from '../src/core/policy.js';
 import { DEFAULT_POLICY_PAGES } from '../src/data/default-policy.js';
@@ -55,6 +55,7 @@ function fakeJira(issues) {
 const nppes = {
   lookupMany: async (npis) => Object.fromEntries(npis.map((n) => [n, demoLookup(n) ? { ...parseNppes(demoLookup(n), n), demo: true } : { npi: n, found: false }])),
   lookupNpi: async (n) => (demoLookup(n) ? { ...parseNppes(demoLookup(n), n), demo: true } : null),
+  demoClinicians: () => Object.keys(DEMO_NPIS).map((n) => ({ ...parseNppes(demoLookup(n), n), demo: true })),
 };
 const loadPolicy = async () => ({ policy: parseHcpPolicy(DEFAULT_POLICY_PAGES[0]), source: 'sample' });
 
@@ -145,4 +146,17 @@ test('judge round 3 probes: caps add up across lines, meals read right, Minnesot
 
   const f = await v('Consulting fee $600 for 2 hours for Jordan Ellis (NPI 1900000047) on Dec 24 2026, advisory input on dosing. Signed agreement attached. Needs assessment attached.');
   assert.ok(nonPass(f).some((x) => x.area === 'State law: Minnesota' && x.status === 'block' && /genuine research/.test(x.text)));
+});
+
+test('a what-if by name finds the clinician the company already pays, with no NPI given', async () => {
+  const { svc } = setup();
+  const r = await svc.checkText('If I add a $40 lunch for Jordan Ellis in Minnesota on Dec 24 2026, what becomes reportable?', { lines: [{ amount: 40, nature: 'Food and beverage' }] });
+  assert.equal(r.npiFrom, 'name');
+  assert.equal(r.npi, '1900000047');
+  const text = JSON.stringify(summarize(r));
+  assert.match(text, /Minn/);
+  const found = await svc.findKnown({ firstName: 'Jordan', lastName: 'Ellis', state: 'MN' });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].npi, '1900000047');
+  assert.equal((await svc.findKnown({ lastName: 'Nobody' })).length, 0);
 });

@@ -9,7 +9,7 @@ export const DEFAULT_POLICY_PAGES = [
     url: '',
     body: `
 <h1>Purpose</h1>
-<p>Northbridge Therapeutics works with health care professionals (HCPs) to improve patient care. Every transfer of value to an HCP must have a legitimate purpose, be at fair market value, be documented, and be reported under the federal Physician Payments Sunshine Act (CMS Open Payments) and any state law that applies. Products: prescription drugs.</p>
+<p>Northbridge Therapeutics works with health care professionals (HCPs) to improve patient care. Every transfer of value to an HCP must have a legitimate purpose, be at fair market value, be documented, and be reported under the federal Physician Payments Sunshine Act (CMS Open Payments) and any state law that applies. Products: prescription drugs. Product list: Cardivex (cardiology); Oncaril (oncology); Glucavant (endocrinology).</p>
 <h2>Fair market value rate card</h2>
 <p>Pay for consulting, advisory boards and speaking is set by the HCP's tier. Pay above the tier's hourly rate, or for more hours than the tier allows per engagement, needs Compliance approval with a written justification.</p>
 <table><tbody>

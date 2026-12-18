@@ -73,6 +73,8 @@ export function parseNppes(json, npi) {
     licenseStates,
     practiceState: String(practice.state || '').toUpperCase(),
     practiceCity: titleCase(practice.city || ''),
+    practiceAddress: titleCase(practice.address_1 || ''),
+    practiceZip: String(practice.postal_code || '').slice(0, 5),
     coveredType: covered ? covered.type : null,
     coveredLabel: covered ? covered.label : null,
   };

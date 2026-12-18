@@ -39,6 +39,8 @@ export function parseHcpPolicy(page) {
     pageTitle: page.title,
     url: page.url || '',
     rateCard: [],
+    products: [],
+    productType: 'drug',
     meals: [],
     annualCap: null,
     annualCapExcludesResearch: false,
@@ -110,6 +112,17 @@ export function parseHcpPolicy(page) {
     if ((m = text.match(/Products?:\s*([a-z ,]+)/i))) {
       const p = m[1].toLowerCase();
       policy.productType = /device/.test(p) ? 'device' : /biolog/.test(p) ? 'biologic' : 'drug';
+    }
+    // "Product list: Name (therapeutic area, NDC 12345-678); Other (area)"
+    if ((m = text.match(/Product list:\s*([^.<]+(?:\.\d[^.<]*)*)/i))) {
+      policy.products = m[1].split(/;\s*/).map((x) => {
+        const n = x.match(/^\s*([A-Za-z][\w-]*(?: [A-Z][\w-]*)?)\s*(?:\(([^)]*)\))?/);
+        if (!n) return null;
+        const inner = n[2] || '';
+        const ndc = (inner.match(/NDC\s*([\d-]+)/i) || [])[1] || '';
+        const area = inner.replace(/,?\s*NDC\s*[\d-]+/i, '').trim();
+        return { name: n[1].trim(), area, ndc };
+      }).filter(Boolean);
     }
   }
   return policy;

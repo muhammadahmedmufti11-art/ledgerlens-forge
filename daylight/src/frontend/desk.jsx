@@ -269,6 +269,11 @@ function Export({ d }) {
               Left out: {[x.plannedLeftOut ? `${x.plannedLeftOut} planned payment${x.plannedLeftOut === 1 ? '' : 's'} not yet paid` : '', x.researchLeftOut ? `${x.researchLeftOut} research payment${x.researchLeftOut === 1 ? '' : 's'} for the research file` : ''].filter(Boolean).join(', ')}.
             </Text>
           )}
+          {x.productMissing > 0 && (
+            <Text size="small">
+              {x.productMissing} line{x.productMissing === 1 ? ' names' : 's name'} no product from the policy's product list, so the product columns are blank. Fill them before you submit.
+            </Text>
+          )}
           <CodeBlock language="text" text={x.csv} showLineNumbers={false} />
           <Text size="small" color="color.text.subtlest">Copy into a .csv file for the Open Payments system. Check recipient details against your master data before you submit.</Text>
         </Stack>

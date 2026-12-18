@@ -93,6 +93,8 @@ test('reads the HCP policy page', () => {
   assert.equal(tierFor(policy, hcp('1900000054'), 'department chair').tier, 'Tier 1: National expert');
   assert.equal(mealLimitFor(policy, 'speaker program dinner').perPerson, 125);
   assert.equal(mealLimitFor(policy, 'in-office lunch').perPerson, 30);
+  assert.deepEqual(policy.products.map((p) => p.name), ['Cardivex', 'Oncaril', 'Glucavant']);
+  assert.equal(policy.products[0].area, 'cardiology');
 });
 
 test('splits one request into payment lines', () => {
@@ -225,6 +227,14 @@ test('Open Payments export', () => {
   const csv = toCsv(rows);
   assert.equal(csv.split('\n')[0].split(',').length, CMS_COLUMNS.length);
   assert.ok(csv.includes('"Speaker, ""cardio"" program"'));
+  assert.equal(rows[0].Recipient_Primary_Business_Street_Address_Line1, '100 Demo Way');
+  assert.equal(rows[0].Recipient_Zip_Code, '00000');
+  assert.equal(rows[0].Delay_in_Publication_Indicator, 'No');
+  assert.equal(rows[0].Related_Product_Indicator, '');
+  const named = toOpenPaymentsRows([{ id: 'X', npi: h.npi, date: '2027-02-12', amount: 300, reportable: true, hcp: h, context: 'Cardivex advisory board' }], { products: [{ name: 'Cardivex', area: 'cardiology', ndc: '' }] });
+  assert.equal(named[0].Name_of_Drug_or_Biological_or_Device_or_Medical_Supply_1, 'Cardivex');
+  assert.equal(named[0].Indicate_Drug_or_Biological_or_Device_or_Medical_Supply_1, 'Drug');
+  assert.equal(named[0].Related_Product_Indicator, 'Yes');
 });
 
 const DINNER = `Speaker program dinner at Gramercy Bistro, New York, NY on Jan 14 2027. Speaker: Dr. Grace Chen (NPI 1900000062), honorarium $1,400 for 4 hours for the presentation. Signed agreement attached, needs assessment attached. Dinner $1,080 for 9 attendees.

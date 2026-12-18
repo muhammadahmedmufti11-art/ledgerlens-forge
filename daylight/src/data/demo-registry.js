@@ -1,7 +1,8 @@
 // Fictional clinicians for the demo, shaped exactly like NPPES API v2.1 results.
 // The app answers these NPIs from here and every other NPI from the live national registry,
 // so the demo never puts a real clinician's name next to invented payments.
-const loc = (city, state) => [{ address_purpose: 'LOCATION', city, state, country_code: 'US' }];
+const DEMO_STREETS = { MA: '100 Demo Way', NJ: '200 Demo Way', VT: '300 Demo Way', MN: '400 Demo Way', CA: '500 Demo Way' };
+const loc = (city, state) => [{ address_purpose: 'LOCATION', address_1: (DEMO_STREETS[state] || '900 Demo Way').toUpperCase(), city, state, postal_code: '00000', country_code: 'US' }];
 const person = (number, first, last, credential, code, desc, state, city, extra = {}) => ({
   number,
   enumeration_type: 'NPI-1',

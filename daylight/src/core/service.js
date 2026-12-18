@@ -132,8 +132,10 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
       const l = ledgerFor(list, npi, year);
       for (const r of l.rows) if (r.natureKey !== 'research') rows.push({ ...list.find((x) => x.id === r.id), reportable: r.reportable });
     }
-    const out = toOpenPaymentsRows(rows.sort((a, b) => String(a.date).localeCompare(String(b.date))));
-    return { programYear: year, rows: out.length, recipients: new Set(out.map((r) => r.Covered_Recipient_NPI)).size, total: Math.round(out.reduce((a, r) => a + Number(r.Total_Amount_of_Payment_USDollars), 0) * 100) / 100, csv: toCsv(out), due: cycleFor(year).submission.end, researchLeftOut: research.length, plannedLeftOut: (await store.listPayments()).filter((p) => programYearOf(p.date) === year && p.status === 'planned').length };
+    const { policy } = await loadPolicy();
+    const out = toOpenPaymentsRows(rows.sort((a, b) => String(a.date).localeCompare(String(b.date))), { products: policy?.products || [], productType: policy?.productType || 'drug' });
+    const productMissing = out.filter((r) => !r.Related_Product_Indicator).length;
+    return { programYear: year, rows: out.length, recipients: new Set(out.map((r) => r.Covered_Recipient_NPI)).size, total: Math.round(out.reduce((a, r) => a + Number(r.Total_Amount_of_Payment_USDollars), 0) * 100) / 100, csv: toCsv(out), due: cycleFor(year).submission.end, researchLeftOut: research.length, productMissing, plannedLeftOut: (await store.listPayments()).filter((p) => programYearOf(p.date) === year && p.status === 'planned').length };
   }
 
   return { checkText, checkIssue, hcpLedger, desk, exportYear };

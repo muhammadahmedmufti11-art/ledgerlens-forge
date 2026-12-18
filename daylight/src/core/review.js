@@ -4,6 +4,7 @@
 // in, and the company's Confluence HCP policy. It also keeps each clinician's running total for
 // the year, and says when a new payment makes earlier small payments reportable after the fact.
 import { isValidNpi, namesMatch } from './npi.js';
+import { productFor } from './export.js';
 import { tierFor, mealLimitFor } from './policy.js';
 import { checkStateRules, formatMoney as $ } from './statelaw.js';
 import { reportabilityImpact } from './ledger.js';
@@ -72,6 +73,8 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
   if (!lines.length) add('Classification', 'review', 'No payment amount was found in the request.');
   for (const l of lines.filter((x) => x.natureKey === 'patientItem'))
     add('Open Payments', 'info', `"${l.text}" is an item for patients, so it is not a payment to the clinician and is left out of the ledger.`, { citation: '42 CFR 403.904(h)(4)' });
+  if (flags.educationEvent)
+    add('Open Payments', 'info', 'This goes through an education provider. It stays reportable unless the provider picks the faculty and the company does not learn who they are; only then is it an indirect payment the company need not report.', { citation: '42 CFR 403.904(h)(1)' });
   for (const l of lines) if (!l.natureKey) add('Classification', 'review', `Could not tell what "${l.text}" pays for. Pick a CMS nature of payment.`);
   if (lines.length)
     add('Classification', 'pass', `${lines.length} payment${lines.length > 1 ? 's' : ''}, $${$(total)} in total: ${lines.map((l) => `${shortNature(l.nature) || 'unclassified'} $${$(l.amount)}`).join('; ')}.`, { citation: 'CMS Natures of Payment' });
@@ -243,6 +246,7 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
       form: l.form || FORMS.cash,
       context: l.text,
       travel: l.natureKey === 'travel' ? e.travel : null,
+      product: policy ? productFor(allText, policy.products) : null,
       reportable: null,
     };
   }
@@ -268,8 +272,8 @@ function statesOf(p) {
   return [...new Set([...(p.hcp?.licenseStates || []), p.hcp?.practiceState].filter(Boolean))];
 }
 function slimHcp(h) {
-  const { npi, name, firstName, lastName, credential, specialty, licenseStates, practiceState, practiceCity, coveredType, coveredLabel, taxonomyCode } = h;
-  return { npi, name, firstName, lastName, credential, specialty, licenseStates, practiceState, practiceCity, coveredType, coveredLabel, taxonomyCode };
+  const { npi, name, firstName, lastName, credential, specialty, licenseStates, practiceState, practiceCity, practiceAddress, practiceZip, coveredType, coveredLabel, taxonomyCode } = h;
+  return { npi, name, firstName, lastName, credential, specialty, licenseStates, practiceState, practiceCity, practiceAddress, practiceZip, coveredType, coveredLabel, taxonomyCode };
 }
 export function displayName(h) {
   if (!h?.found) return '';

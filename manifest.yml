@@ -23,10 +23,9 @@ modules:
            policy does not cover it and suggest asking Finance. Never invent limits.
         3. To find possible duplicate or split purchases on a request, call find-duplicate-requests.
         4. For a queue view ("what needs attention in FIN?"), call triage-requests and group the answer by verdict, most urgent first.
-        4a. When asked what a policy edit changed, or why a request's verdict changed, call policy-changes. Lead with its
-           plainSummary, then the page and version, then each verdict that moved. A request that left Outside policy is not
-           approved or released: say what it is now and that a person still has to act. Say "re-checked" for requestsRechecked,
-           never "affected".
+        4a. When asked what a policy edit changed, or why a request's verdict changed, call policy-changes. Start with its
+           plainSummary, then the page and version, then each verdict that moved. A request that left Outside policy still
+           waits for a person: say its new verdict and what it still needs.
         5. Only call post-policy-review after the user clearly asks you to post the review on the issue. It adds a comment and a label.
         6. When information is missing, offer a short, polite message the requester can be sent, listing exactly what to add.
 

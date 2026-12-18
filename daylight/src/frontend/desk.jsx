@@ -132,7 +132,7 @@ function ClinicianModal({ npi, year, onClose }) {
             </Text>
             <ProgressBar value={Math.min(1, x.total / x.thresholds.aggregate)} ariaLabel="Share of the aggregate threshold" />
             <Text size="small" color="color.text.subtle">
-              {usd(x.total)} this year. {x.aggregateReached ? `Past ${usd(x.thresholds.aggregate)}: every payment is reportable, however small.` : `${usd(x.toAggregate)} until every small payment becomes reportable.`}
+              {usd(x.total)} this year. {x.aggregateReached ? `Past ${usd(x.thresholds.aggregate)}: every payment is reportable, however small.` : `Anything more than ${usd(x.toAggregate)} this year makes every small payment reportable.`}
             </Text>
             <DynamicTable
               head={{ cells: [{ key: 'd', content: 'Date' }, { key: 'w', content: 'Request' }, { key: 'n', content: 'Nature of payment' }, { key: 'a', content: 'Amount' }, { key: 'r', content: 'CMS' }] }}

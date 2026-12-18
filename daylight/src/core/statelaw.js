@@ -22,7 +22,7 @@ export const STATE_RULES = {
     citation: 'Minn. Stat. § 151.461',
     basis: 'license',
     appliesTo: ['drug'],
-    summary: 'One drug maker may not give a Minnesota practitioner gifts worth more than $50 a year in total, meals included. Fair-value pay for real services needs a written agreement.',
+    summary: 'One drug maker may not give a Minnesota practitioner gifts worth more than $50 a year in total, meals included. Publications and educational materials, samples and fair-value pay for real services do not count as gifts; services need a written agreement.',
     giftAnnualCap: 50,
     giftCountsMeals: true,
     serviceNeedsWrittenAgreement: true,

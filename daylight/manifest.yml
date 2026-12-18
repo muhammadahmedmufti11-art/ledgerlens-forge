@@ -242,6 +242,7 @@ permissions:
     - read:confluence-content.summary
     - read:space:confluence
     - write:space:confluence
+    - write:space.permission:confluence
     - read:space-details:confluence
     - write:page:confluence
     - write:label:confluence

@@ -10,7 +10,7 @@ import { summarize, approverFor } from './core/rules.js';
 import * as store from './adapters/store.js';
 import { createAutopilot, autopilotProjects, claimKeyFor } from './core/autopilot.js';
 import { buildStats } from './core/stats.js';
-import { createRecheck, changeStillRelevant } from './core/recheck.js';
+import { createRecheck, changeStillRelevant, describePolicyChange } from './core/recheck.js';
 
 const loadKnown = (projectKey) => store.listRecords(projectKey);
 setPolicyStampReader(() => store.getPolicyStamp());
@@ -96,20 +96,7 @@ export async function policyChanges(payload) {
     const records = await store.listRecords(projectKey).catch(() => []);
     const change = changeStillRelevant(await store.getPolicyChange(projectKey), records);
     if (!change) return { ok: true, projectKey, change: null, note: `No policy page has been edited since Autopilot started watching ${projectKey}.` };
-    return {
-      ok: true,
-      projectKey,
-      change: {
-        page: change.page,
-        version: change.version ?? null,
-        url: change.url || null,
-        at: change.at,
-        requestsRechecked: change.checked ?? null,
-        verdictsChanged: (change.flips || []).map((f) => ({ issueKey: f.issueKey, summary: f.summary, from: f.from, to: f.to, usdAmount: f.usdAmount ?? null })),
-        releasedUsd: change.released || 0,
-        newlyHeldUsd: change.held || 0,
-      },
-    };
+    return { ok: true, projectKey, change: describePolicyChange(change) };
   } catch (e) {
     return failure(e);
   }

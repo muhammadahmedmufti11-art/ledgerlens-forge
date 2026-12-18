@@ -127,3 +127,36 @@ export function changeStillRelevant(change, records) {
   if (Number.isFinite(at) && reviewed.length && Math.min(...reviewed) > at) return null;
   return change;
 }
+
+const usdText = (n) => `USD ${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
+/** What a policy edit did, in words the agent can repeat without overstating it. */
+export function describePolicyChange(change) {
+  const flips = change.flips || [];
+  const verdictsChanged = flips.map((f) => ({
+    issueKey: f.issueKey,
+    summary: f.summary,
+    from: f.from,
+    to: f.to,
+    usdAmount: f.usdAmount ?? null,
+    stillNeedsAction: f.toVerdict !== 'ready',
+  }));
+  const out = change.released || 0;
+  const inn = change.held || 0;
+  const parts = [`Re-checked ${change.checked ?? 'the'} open requests; ${flips.length} verdict${flips.length === 1 ? '' : 's'} changed.`];
+  if (out > 0) parts.push(`${usdText(out)} is no longer outside policy.`);
+  if (inn > 0) parts.push(`${usdText(inn)} is newly outside policy.`);
+  const stillHeld = verdictsChanged.filter((v) => v.stillNeedsAction && v.from !== v.to);
+  if (stillHeld.length) parts.push(`Nothing was approved or paid: ${stillHeld.map((v) => `${v.issueKey} is now ${v.to}`).join(', ')}.`);
+  return {
+    page: change.page,
+    version: change.version ?? null,
+    url: change.url || null,
+    at: change.at,
+    requestsRechecked: change.checked ?? null,
+    verdictsChanged,
+    noLongerOutsidePolicyUsd: out,
+    newlyOutsidePolicyUsd: inn,
+    plainSummary: parts.join(' '),
+  };
+}

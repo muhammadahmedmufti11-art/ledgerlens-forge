@@ -80,3 +80,22 @@ test('a re-check that ends in a policy-conflict hold says it stays held, not tha
   assert.doesNotMatch(text, /allows more here/);
   assert.match(text, /Next step: /);
 });
+
+test('describePolicyChange says re-checked, not affected, and never calls held spend released', async () => {
+  const { describePolicyChange } = await import('../src/core/recheck.js');
+  const d = describePolicyChange({
+    page: 'Approval Matrix', version: 6, checked: 10, released: 5299, held: 0,
+    flips: [
+      { issueKey: 'SPEND-10', summary: 'Leadership course', from: 'Outside policy', to: 'Missing information', fromVerdict: 'blocked', toVerdict: 'needs_info', usdAmount: 2400 },
+      { issueKey: 'SPEND-4', summary: 'AWS re:Invent ticket', from: 'Outside policy', to: 'Needs confirmation', fromVerdict: 'blocked', toVerdict: 'needs_info', usdAmount: 2899 },
+    ],
+  });
+  assert.equal(d.requestsRechecked, 10);
+  assert.equal(d.noLongerOutsidePolicyUsd, 5299);
+  assert.equal(d.releasedUsd, undefined);
+  assert.match(d.plainSummary, /^Re-checked 10 open requests; 2 verdicts changed\./);
+  assert.match(d.plainSummary, /USD 5,299 is no longer outside policy\./);
+  assert.match(d.plainSummary, /Nothing was approved or paid: SPEND-10 is now Missing information, SPEND-4 is now Needs confirmation\./);
+  assert.doesNotMatch(d.plainSummary, /released|affected/i);
+  assert.ok(d.verdictsChanged.every((v) => v.stillNeedsAction));
+});

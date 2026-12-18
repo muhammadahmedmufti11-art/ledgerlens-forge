@@ -51,6 +51,8 @@ jobs:
       - run: forge settings set usage-analytics false
       - name: Lint
         run: |
+          forge settings set usage-analytics false
+          forge settings list || true
           if out=$(forge lint --non-interactive -e "$ENVIRONMENT" 2>&1); then echo "$out"; exit 0; fi
           echo "$out"
           echo "$out" | grep -q '(0 errors' || exit 1

@@ -51,7 +51,7 @@ Record at 1080p, browser zoomed to 110%, bookmarks and other tabs hidden. Cut th
 
 **Screen:** Spend Control. The purple banner ("Approval Matrix (version 2) was edited… 1 verdict changed: $2,899 no longer held") and the yellow one ("Your policy pages disagree on 1 limit"). Click the link to the prose page section.
 
-**Say:** "Spend Control shows what the edit changed. And it caught something finance missed: the written policy still says training is covered up to $2,000 a year, while the matrix now says $3,000. LedgerLens follows the matrix, flags every request that falls between the two figures, and asks finance to make the pages agree."
+**Say:** "Spend Control shows what the edit changed. And it caught something finance missed: the written policy still says training is covered up to $2,000 a year, while the matrix now says $3,000. LedgerLens applies the stricter figure, holds every request that falls between the two as Needs confirmation, and asks finance to make the pages agree."
 
 ## 6. Spend Control (3:05 to 3:35)
 

@@ -46,7 +46,9 @@ test('Autopilot catches the third part of a split purchase, links it and comment
   assert.equal(out.record.seconds, 6);
   assert.equal(jira.comments.length, 1);
   const text = JSON.stringify(jira.comments[0].body);
-  assert.match(text, /Autopilot reviewed this request 6 seconds after it was raised/);
+  assert.match(text, /Autopilot reviewed this request when it was raised/);
+  // The comment makes no timing claim; the measured figure stays in the record only.
+  assert.doesNotMatch(text, /\d+ seconds|\d+ ?s after/);
   assert.match(text, /part of a possible split purchase with FIN-6/);
   assert.ok(jira.issues[9].fields.labels.includes('lens-escalate'));
   assert.ok(store.records['FIN-10']);

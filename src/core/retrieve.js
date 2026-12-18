@@ -75,3 +75,13 @@ export function formatCitations(hits, maxChars = 600) {
     score: h.score,
   }));
 }
+
+/**
+ * "Page › Section" with no level repeated: "Approval Matrix › Approval matrix › Training"
+ * reads "Approval Matrix › Training". Adjacent levels that match without regard to capitals,
+ * and a section that only repeats the page title, are dropped.
+ */
+export function breadcrumb(page, section) {
+  const parts = [page, ...String(section || '').split('›')].map((s) => String(s || '').trim()).filter(Boolean);
+  return parts.filter((s, i) => i === 0 || s.toLowerCase() !== parts[i - 1].toLowerCase()).join(' › ');
+}

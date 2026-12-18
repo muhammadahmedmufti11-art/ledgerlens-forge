@@ -41,7 +41,7 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
     const issue = await j.getIssue(issueKey);
     const { text, rosterFile } = await j.requestText(issue);
     const result = await checkText(text, { key: issueKey });
-    return { ...result, issueKey, summary: issue.fields?.summary || '', labels: issue.fields?.labels || [], rosterFile, recorded: (await store.getRequest(issueKey)) || null };
+    return { ...result, issueKey, summary: issue.fields?.summary || '', labels: issue.fields?.labels || [], reporterId: issue.fields?.reporter?.accountId || null, creatorId: issue.fields?.creator?.accountId || null, rosterFile, recorded: (await store.getRequest(issueKey)) || null };
   }
 
   /** Clinicians already in the spend ledger, plus the demo records. */

@@ -2,7 +2,10 @@
 // Dependencies are injected so the whole flow runs in local simulation (scripts/simulate.js).
 import { extractRequest } from './extract.js';
 import { evaluateRequest, summarize, VERDICT } from './rules.js';
-import { formatCitations } from './retrieve.js';
+import { formatCitations, breadcrumb } from './retrieve.js';
+
+// Most urgent first: held outside policy, then waiting on details, then senior sign-off.
+const VERDICT_ORDER = { [VERDICT.BLOCKED]: 0, [VERDICT.NEEDS_INFO]: 1, [VERDICT.ESCALATE]: 2, [VERDICT.READY]: 3 };
 
 export const VERDICT_LABELS = {
   [VERDICT.READY]: 'lens-ready',
@@ -173,6 +176,7 @@ export function createService(deps) {
         split: r.split,
         overCap: r.checks.some((c) => c.id === 'hard-limit' && c.status === 'fail'),
         problems: problemsOf(r.checks),
+        nextStep: r.nextStep,
         escalation: r.checks.find((c) => c.id === 'escalation')?.message || null,
       };
     });
@@ -196,11 +200,13 @@ export function createService(deps) {
         category: r.request.category,
         verdict: r.verdictLabel,
         approver: r.verdict === VERDICT.READY || r.verdict === VERDICT.ESCALATE ? r.approver : null,
+        nextStep: r.nextStep,
         problems: problemsOf(r.checks),
+        order: VERDICT_ORDER[r.verdict],
       };
     });
-    const order = { 'Outside policy': 0, 'Missing information': 1, 'Needs senior approval': 2, 'Ready for approval': 3 };
-    rows.sort((a, b) => order[a.verdict] - order[b.verdict]);
+    rows.sort((a, b) => a.order - b.order);
+    for (const row of rows) delete row.order;
     return { projectKey, count: rows.length, policySource: policy.source, policyNote: policy.note || null, requests: rows };
   }
 
@@ -230,7 +236,7 @@ export function evidenceFor(result, policy) {
     if (!(c.status === 'fail' || c.status === 'warn' || c.id === 'approver')) continue;
     const cite = c.citations?.[0];
     if (!cite) continue;
-    out.push({ check: c.id, page: cite.page, section: cite.section, url: cite.url || '', version: version.get(cite.page) ?? null });
+    out.push({ check: c.id, page: cite.page, section: cite.section, path: breadcrumb(cite.page, cite.section), url: cite.url || '', version: version.get(cite.page) ?? null });
   }
   return out;
 }
@@ -276,22 +282,25 @@ export function reviewAdf(result, { autopilot = null } = {}) {
   const facts = `${amount}${r.category ? ` · ${r.category}` : ''}${r.vendor ? ` · ${r.vendor}` : ''}`;
   const content = [];
   if (autopilot) {
+    // No timing figure: the comment states what happened, not how fast.
     const line = autopilot.catchUp
       ? '🤖 LedgerLens Autopilot reviewed this open request when it was switched on for this project.'
-      : `🤖 LedgerLens Autopilot reviewed this request${autopilot.seconds != null ? ` ${autopilot.seconds} seconds after it was raised` : ''}, before anyone opened it.`;
+      : '🤖 LedgerLens Autopilot reviewed this request when it was raised, before anyone opened it.';
     content.push(p(t(line, [{ type: 'em' }])));
   }
   content.push({ type: 'panel', attrs: { panelType }, content: [p(...headline), p(t(facts))] });
   if (result.verdict === 'ready' || result.verdict === 'escalate') content.push(p(t('Approver: ', [{ type: 'strong' }]), t(result.approver)));
+  if (result.nextStep) content.push(p(t('Next step: ', [{ type: 'strong' }]), t(result.nextStep)));
   content.push({
     type: 'bulletList',
     content: result.checks
-      .filter((c) => c.status !== 'pass' || ['amount', 'approver', 'hard-limit'].includes(c.id))
+      // A found amount is already in the headline; it is listed only when it was read by AI.
+      .filter((c) => c.status !== 'pass' || ['approver', 'hard-limit'].includes(c.id) || (c.id === 'amount' && result.aiAssisted?.includes('amount')))
       .map((c) => {
         const parts = [t(`${STATUS_ICON[c.status] || ''} ${c.message}`)];
         const cite = c.citations.find((x) => x.url);
-        if (cite) parts.push(t(' ('), link(`${cite.page} › ${cite.section}`, cite.url), t(')'));
-        else if (c.citations[0]) parts.push(t(` (${c.citations[0].page} › ${c.citations[0].section})`));
+        if (cite) parts.push(t(' ('), link(breadcrumb(cite.page, cite.section), cite.url), t(')'));
+        else if (c.citations[0]) parts.push(t(` (${breadcrumb(c.citations[0].page, c.citations[0].section)})`));
         return { type: 'listItem', content: [p(...parts)] };
       }),
   });

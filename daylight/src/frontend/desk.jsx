@@ -9,7 +9,6 @@ import ForgeReconciler, {
   DynamicTable,
   EmptyState,
   Heading,
-  HorizontalBarChart,
   Inline,
   Link,
   Lozenge,
@@ -29,6 +28,7 @@ import ForgeReconciler, {
   TabList,
   TabPanel,
   Tabs,
+  Textfield,
   Tag,
   TagGroup,
   Text,
@@ -39,6 +39,9 @@ import { invoke } from '@forge/bridge';
 
 const usd = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const VERDICT_LOOK = { block: 'removed', review: 'moved', clear: 'success' };
+// Short words, so the badge fits a table column without being cut off.
+const VERDICT_SHORT = { block: 'Blocked', review: 'Review', clear: 'Clear' };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const day = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
 
 const stat = xcss({
@@ -51,6 +54,7 @@ const stat = xcss({
   minWidth: '170px',
 });
 const pad = xcss({ paddingTop: 'space.200', width: '100%' });
+const field = xcss({ minWidth: '260px' });
 
 function Stat({ label, value, detail, tone }) {
   return (
@@ -91,7 +95,9 @@ function Cycle({ d }) {
 
 function Overview({ d }) {
   const t = d.totals;
-  const top = d.hcps.slice(0, 8).map((h) => ({ name: h.name, total: Math.round(h.total) }));
+  const top = d.hcps.slice(0, 8);
+  const max = Math.max(1, ...top.map((h) => h.total));
+  const checked = t.blocked + t.review + t.clear;
   return (
     <Stack space="space.300">
       <Cycle d={d} />
@@ -99,10 +105,22 @@ function Overview({ d }) {
         <Stat label="Paid and planned this year" value={usd(t.paid)} detail={`${t.hcps} clinicians in the ledger`} />
         <Stat label="Reportable to CMS" value={usd(t.reportable)} detail={`Due ${day(d.cycle.submission.end)} · ${d.submissionDaysLeft} days`} />
         <Stat label="Near the aggregate threshold" value={String(t.nearAggregate)} detail={`60% or more of ${usd(d.thresholds.aggregate)}, not past it`} />
-        <Stat label="Requests stopped" value={String(t.blocked)} detail={`${t.review} need sign-off · ${t.clear} clear`} />
+        <Stat label="Requests checked" value={String(checked)} detail={`${t.blocked} blocked · ${plural(t.review, 'needs', 'need')} sign-off · ${t.clear} clear`} />
       </Inline>
       {top.length > 0 ? (
-        <HorizontalBarChart title="Largest totals by clinician this year (USD)" data={top} xAccessor="name" yAccessor="total" height={Math.max(180, top.length * 44)} />
+        <Stack space="space.150">
+          <Heading size="xsmall">Largest totals by clinician this year</Heading>
+          {top.map((h) => (
+            <Stack key={h.npi} space="space.050">
+              <Inline spread="space-between" space="space.100">
+                <Text>{h.name}</Text>
+                <Text><Strong>{usd(h.total)}</Strong></Text>
+              </Inline>
+              <ProgressBar value={Math.min(1, h.total / max)} ariaLabel={`${h.name}: ${usd(h.total)}`} />
+            </Stack>
+          ))}
+          <Text size="small" color="color.text.subtlest">Bars are relative to the largest total.</Text>
+        </Stack>
       ) : (
         <EmptyState header="No payments in the ledger yet" description="Requests recorded from the Sunshine check panel, or by Autopilot, appear here. Use the Setup tab to load the demo." />
       )}
@@ -225,20 +243,23 @@ const LEDGER_WORDS = { blocked: 'Not counted', planned: 'Counted as planned', pa
 function Requests({ d }) {
   if (!d.requests.length) return <EmptyState header="No requests checked yet" description="Turn on Autopilot in Setup, or open the Sunshine check panel on a request." />;
   return (
+    <Stack space="space.200">
+    <Text size="small" color="color.text.subtle">To stop Blocked requests, and unapproved ones that need review, from moving to Done, turn on the approval gate: see the Setup tab.</Text>
     <DynamicTable
-      head={{ cells: [{ key: 'k', content: 'Request' }, { key: 'h', content: 'Clinician' }, { key: 'v', content: 'Verdict' }, { key: 't', content: 'Total' }, { key: 's', content: 'States' }, { key: 'l', content: 'In the ledger' }] }}
+      head={{ cells: [{ key: 'k', content: 'Request', width: 12 }, { key: 'h', content: 'Clinician', width: 24 }, { key: 'v', content: 'Verdict', width: 14 }, { key: 't', content: 'Total', width: 14 }, { key: 's', content: 'States', width: 14 }, { key: 'l', content: 'In the ledger', width: 22 }] }}
       rows={d.requests.map((r) => ({
         key: r.issueKey,
         cells: [
           { key: 'k', content: <Link href={`/browse/${r.issueKey}`}>{r.issueKey}</Link> },
           { key: 'h', content: r.hcpName || '' },
-          { key: 'v', content: <Lozenge appearance={VERDICT_LOOK[r.verdictKey]}>{r.verdict}</Lozenge> },
+          { key: 'v', content: <Lozenge appearance={VERDICT_LOOK[r.verdictKey]}>{VERDICT_SHORT[r.verdictKey] || r.verdict}</Lozenge> },
           { key: 't', content: usd(r.total) },
           { key: 's', content: (r.states || []).join(', ') },
           { key: 'l', content: LEDGER_WORDS[r.status] || r.status || '' },
         ],
       }))}
     />
+    </Stack>
   );
 }
 
@@ -282,13 +303,46 @@ function Export({ d }) {
   );
 }
 
+function ApprovalGate({ info, busy, run }) {
+  const [groups, setGroups] = useState((info.approverGroups || []).join(', '));
+  return (
+    <Stack space="space.100">
+      <Heading size="small">Turn on the approval gate</Heading>
+      <Text>
+        The gate stops a request from moving to Done while Daylight has it Blocked, or while it needs compliance review and nobody in Compliance has signed off. A Jira admin adds it once to the project's workflow:
+      </Text>
+      <Text>1. Open <Strong>Project settings</Strong>, then <Strong>Workflows</Strong>, and edit the workflow (the pencil icon).</Text>
+      <Text>2. Select the transition into <Strong>Done</Strong> (or whichever status means the payment is booked).</Text>
+      <Text>3. Under <Strong>Rules</Strong>, choose <Strong>Add rule</Strong>, then <Strong>Validate details</Strong>, then <Strong>Daylight verdict allows booking</Strong>, and add it.</Text>
+      <Text>4. Save the workflow (<Strong>Update workflow</Strong>).</Text>
+      <Text>
+        To test it, try to move a Blocked request to Done: Jira refuses and says why. A request that needs review moves only after someone other than the person who raised it adds the label "compliance-approved". If the request's amounts, payment lines, people or date change after that, the approval no longer counts and Compliance adds the label again.
+      </Text>
+      <Inline space="space.100" alignBlock="end">
+        <Box xcss={field}>
+          <Textfield name="approverGroups" placeholder="Anyone but the requester" value={groups} isDisabled={!info.isAdmin || !!busy} onChange={(e) => setGroups(e.target.value)} />
+        </Box>
+        <Button isDisabled={!info.isAdmin || !!busy} onClick={() => run('approvers', { groups }, (r) => (r.groups.length ? `Only members of ${r.groups.join(', ')} can sign off now.` : 'Anyone except the person who raised a request can sign off now.'))}>
+          {busy === 'approvers' ? 'Saving' : 'Save approvers'}
+        </Button>
+      </Inline>
+      <Text size="small" color="color.text.subtlest">Compliance approver groups (Jira group names, separated by commas). Leave empty to let anyone except the requester sign off.</Text>
+    </Stack>
+  );
+}
+
 function Setup({ d, info, reload }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
   const run = async (name, payload, text) => {
     setBusy(name);
     setMsg(null);
-    const r = await invoke(name, payload);
+    let r;
+    try {
+      r = await invoke(name, payload);
+    } catch (e) {
+      r = { ok: false, error: name === 'setupDemo' ? 'The demo set-up did not finish in time. Press Set up the demo again; it only adds what is missing.' : 'Daylight did not answer in time. Try again.' };
+    }
     setBusy('');
     setMsg(r.ok ? { kind: 'success', text: typeof text === 'function' ? text(r) : text } : { kind: 'error', text: r.error });
     if (r.ok) reload();
@@ -312,15 +366,16 @@ function Setup({ d, info, reload }) {
       </Stack>
       <Stack space="space.100">
         <Heading size="small">Demo</Heading>
-        <Text>Writes the sample policy to Confluence, loads this year's earlier small payments, switches on Autopilot and raises the next three demo requests here. Press it again for the rest. All clinicians in the demo are fictional.</Text>
+        <Text>Writes the sample policy to Confluence, loads this year's earlier small payments, switches on Autopilot and raises the five demo requests here. Pressing it again only adds any that are missing. All clinicians in the demo are fictional.</Text>
         <Inline space="space.100">
-          <Button isDisabled={!info.isAdmin || !!busy} onClick={() => run('setupDemo', {}, (r) => [r.raised.length ? `Raised and checked ${r.raised.join(', ')}` : '', (r.rechecked || []).length ? `Checked ${r.rechecked.join(', ')} again` : '', r.left ? `Press again for ${r.left} more` : ''].filter(Boolean).join('. ') + (r.raised.length || (r.rechecked || []).length || r.left ? '.' : 'The demo is all set up.'))}>
+          <Button isDisabled={!info.isAdmin || !!busy} onClick={() => run('setupDemo', {}, (r) => [r.raised.length ? `Raised and checked ${r.raised.join(', ')}` : '', (r.rechecked || []).length ? `Checked ${r.rechecked.join(', ')} again` : '', r.left ? `Press again for ${r.left} more` : '', r.raisedAsYou ? 'Jira raised the requests as you, so someone else must add the compliance-approved label' : ''].filter(Boolean).join('. ') + (r.raised.length || (r.rechecked || []).length || r.left ? '.' : 'The demo is all set up.'))}>
             {busy === 'setupDemo' ? 'Setting up' : 'Set up the demo'}
           </Button>
           <Button appearance="subtle" isDisabled={!info.isAdmin || !!busy} onClick={() => run('resetLedger', {}, 'Ledger cleared.')}>Clear the ledger</Button>
         </Inline>
       </Stack>
       {msg && <SectionMessage appearance={msg.kind}><Text>{msg.text}</Text></SectionMessage>}
+      <ApprovalGate info={info} busy={busy} run={run} />
       <Text size="small" color="color.text.subtlest">
         CMS thresholds for {d.programYear}: {usd(d.thresholds.small)} per payment, {usd(d.thresholds.aggregate)} a year{d.thresholds.published === false ? ` (not yet published; using ${d.thresholds.basedOn}'s)` : ''}. Daylight is a decision aid for Compliance, not legal advice.
       </Text>

@@ -55,7 +55,11 @@ test('Raising the Training cap in Confluence flips the over-cap ticket, and only
   assert.match(text, /Approval Matrix/);
   assert.match(text, /version 4/);
   assert.match(text, /Outside policy →/);
-  assert.ok(jira.issues.find((i) => i.key === flip.issueKey).fields.labels.includes('lens-escalate') || jira.issues.find((i) => i.key === flip.issueKey).fields.labels.includes('lens-ready'));
+  // The new USD 5,000 matrix cap disagrees with the prose USD 2,000 per year, so the stricter
+  // figure holds the request for confirmation instead of releasing it on the looser one.
+  assert.equal(flip.toVerdict, 'needs_info');
+  assert.ok(jira.issues.find((i) => i.key === flip.issueKey).fields.labels.includes('lens-needs-info'));
+  assert.match(text, /Needs confirmation/);
   // Every other record keeps its verdict.
   for (const [k, r] of Object.entries(store.records)) if (k !== flip.issueKey) assert.equal(r.verdict, before[k].verdict, k);
   const summary = rc.summarizeChange({ page: 'Approval Matrix', version: 4 }, [out]);

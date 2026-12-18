@@ -12,7 +12,10 @@ import { summarize } from './core/review.js';
 import { commentAdf } from './core/report.js';
 import { STATE_RULES, CODE_BASELINE } from './core/statelaw.js';
 import { isValidNpi } from './core/npi.js';
-import { demoRequests } from './data/demo-requests.js';
+import { demoRequests, ordinaryWeekday } from './data/demo-requests.js';
+import { APPROVED_LABEL, checkApproval, requestFingerprint, validateBooking } from './core/approval.js';
+
+export { APPROVED_LABEL };
 
 const service = createService({ jira, nppes, loadPolicy, store });
 
@@ -166,7 +169,7 @@ panel.define('check', async ({ context }) => {
 panel.define('example', async ({ context }) => {
   try {
     const key = context?.extension?.issue?.key;
-    const d = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
+    const d = ordinaryWeekday(new Date(Date.now() + 21 * 86400000)).toISOString().slice(0, 10);
     await jira.setDescription(
       key,
       `Lunch and learn for Dr. Samuel Whitfield (NPI 1900000054) on ${d} at the clinic in Austin, TX.\nLunch $180 for 6 attendees, no alcohol.\nSigned agreement attached.`
@@ -182,8 +185,10 @@ panel.define('record', async ({ payload, context }) => {
     if (!(await jira.canComment(key))) return { ok: false, error: 'You need permission to comment on this issue to change its ledger entry.' };
     const r = await service.checkIssue(key);
     if (payload.status === 'paid' && r.verdictKey === 'block') return { ok: false, error: 'A blocked request cannot be marked as paid. Fix what blocks it first.' };
-    if (payload.status === 'paid' && r.verdictKey === 'review' && !(r.labels || []).includes(APPROVED_LABEL))
-      return { ok: false, error: `This request needs compliance review. Compliance signs off by adding the label "${APPROVED_LABEL}"; then it can be marked as paid.` };
+    if (payload?.status === 'paid' && r.verdictKey === 'review') {
+      const a = await approvalFor(key, r);
+      if (!a.ok) return { ok: false, error: `${a.message} Then it can be marked as paid.` };
+    }
     return { ok: true, record: await store.recordRequest(key, r, payload.status) };
   } catch (e) {
     return failure(e);
@@ -202,7 +207,7 @@ desk.define('desk', async ({ payload, context }) => {
     const pk = projectOf(context);
     const d = await service.desk(payload?.year ? Number(payload.year) : undefined);
     const policy = await loadPolicy();
-    return { ok: true, desk: d, autopilot: (settings.autopilotProjects || []).includes(pk), isAdmin: await jira.canAdminProject(pk).catch(() => false), policySource: policy.source, policyNote: policy.note || null, policyUrl: policy.policy?.url || '', policyTitle: policy.policy?.pageTitle || '' };
+    return { ok: true, desk: d, approverGroups: settings.approverGroups || [], autopilot: (settings.autopilotProjects || []).includes(pk), isAdmin: await jira.canAdminProject(pk).catch(() => false), policySource: policy.source, policyNote: policy.note || null, policyUrl: policy.policy?.url || '', policyTitle: policy.policy?.pageTitle || '' };
   } catch (e) {
     return failure(e);
   }
@@ -216,13 +221,17 @@ desk.define('export', async ({ payload }) => {
   }
 });
 desk.define('autopilot', async ({ payload, context }) => {
-  const pk = projectOf(context);
-  if (!(await jira.canAdminProject(pk))) return { ok: false, error: 'Only a project admin can switch Autopilot on or off.' };
-  const s = await store.getSettings();
-  const set = new Set(s.autopilotProjects || []);
-  payload.on ? set.add(pk) : set.delete(pk);
-  await store.setSettings({ ...s, autopilotProjects: [...set] });
-  return { ok: true, on: !!payload.on };
+  try {
+    const pk = projectOf(context);
+    if (!(await jira.canAdminProject(pk))) return { ok: false, error: 'Only a project admin can switch Autopilot on or off.' };
+    const s = await store.getSettings();
+    const set = new Set(s.autopilotProjects || []);
+    payload?.on ? set.add(pk) : set.delete(pk);
+    await store.setSettings({ ...s, autopilotProjects: [...set] });
+    return { ok: true, on: !!payload?.on };
+  } catch (e) {
+    return failure(e);
+  }
 });
 desk.define('setupDemo', async ({ context }) => {
   try {
@@ -235,24 +244,40 @@ desk.define('setupDemo', async ({ context }) => {
     const issues = await jira.asUser.projectIssues(pk, 100);
     const existing = issues.map((i) => i.fields?.summary);
     resetPolicyCache();
-    const raised = await raiseRequests(pk, existing, 3);
+    const raised = await raiseRequests(pk, existing);
     // Demo requests that are already in the project but not in the ledger (for example after
     // Clear the ledger) get checked again too, so the desk and the comments line up.
     const demoSummaries = new Set(demoRequests('x').map((r) => r.summary));
     const unchecked = [];
     for (const i of issues) if (demoSummaries.has(i.fields?.summary) && !(await store.getRequest(i.key))) unchecked.push(i.key);
-    for (const key of [...raised.made, ...unchecked.slice(0, 5)]) {
-      await reviewIssue(key).catch((e) => console.error(`Demo review failed on ${key}:`, e.message));
-    }
-    return { ok: true, policyCreated: page.created, seeded, raised: raised.made, rechecked: unchecked.slice(0, 5), left: raised.left, total: demoRequests('x').length };
+    // Different clinicians per request (blocked ones keep nothing in the ledger), so the checks
+    // can run side by side and the button stays well inside the time Jira gives it.
+    const toCheck = [...new Set([...raised.made, ...unchecked.slice(0, 5)])];
+    await Promise.all(toCheck.map((key) => reviewIssue(key).catch((e) => console.error(`Demo review failed on ${key}:`, e.message))));
+    return { ok: true, policyCreated: page.created, seeded, raised: raised.made, rechecked: unchecked.slice(0, 5), left: raised.left, raisedAsYou: raised.raisedBy.includes('user'), total: demoRequests('x').length };
+  } catch (e) {
+    return failure(e);
+  }
+});
+desk.define('approvers', async ({ payload, context }) => {
+  try {
+    if (!(await jira.canAdminProject(projectOf(context)))) return { ok: false, error: 'Only a project admin can change who signs off.' };
+    const groups = String(payload?.groups || '').split(',').map((g) => g.trim()).filter(Boolean).slice(0, 10);
+    const s = await store.getSettings();
+    await store.setSettings({ ...s, approverGroups: groups });
+    return { ok: true, groups };
   } catch (e) {
     return failure(e);
   }
 });
 desk.define('resetLedger', async ({ context }) => {
-  if (!(await jira.canAdminProject(projectOf(context)))) return { ok: false, error: 'Only a project admin can clear the ledger.' };
-  await store.deleteAllPayments();
-  return { ok: true };
+  try {
+    if (!(await jira.canAdminProject(projectOf(context)))) return { ok: false, error: 'Only a project admin can clear the ledger.' };
+    await store.deleteAllPayments();
+    return { ok: true };
+  } catch (e) {
+    return failure(e);
+  }
 });
 export const deskResolver = desk.getDefinitions();
 
@@ -268,6 +293,8 @@ async function autopilotOn(projectKey) {
 // and by the demo setup (issues the app raises itself do not fire the trigger).
 async function reviewIssue(key) {
   const r = await service.checkIssue(key, { asApp: true });
+  // A compliance approval is pinned to the request as it stood when the label was added.
+  if (r.verdictKey === 'review' && (r.labels || []).includes(APPROVED_LABEL)) await approvalFor(key, r).catch((e) => console.warn(`Approval check on ${key}:`, e.message));
   const text = `${r.summary}`;
   // Only requests that name a clinician or a sign-in sheet are payment requests.
   if (!r.npi && !r.roster && !/\bNPI\b|attendees|honorari|speaker|consult|lunch|dinner/i.test(text)) return null;
@@ -295,32 +322,35 @@ export async function autopilotHandler(event) {
   }
 }
 
+// ---------- Compliance approval ----------
+
+/**
+ * Whether a request that needs review has a valid compliance sign-off: the label
+ * "compliance-approved", added by someone other than the requester (and by a Compliance approver
+ * when Daylight's settings name them), on the request as it still stands.
+ */
+async function approvalFor(key, r) {
+  const [histories, stored, settings] = await Promise.all([jira.changelog(key), store.getApproval(key), store.getSettings()]);
+  const a = await checkApproval({
+    labels: r.labels,
+    reporterId: r.reporterId,
+    creatorId: r.creatorId,
+    histories,
+    stored,
+    settings,
+    fingerprint: requestFingerprint(r),
+    total: r.total,
+    isInGroups: (accountId, groups) => jira.inAnyGroup(accountId, groups),
+  });
+  if (a.ok && a.capture) await store.setApproval(key, a.capture);
+  return a;
+}
+
 // ---------- Workflow validator ----------
 // Attached to the "book it" transitions of the request workflow (for example To Do -> In Progress
-// or -> Done). Blocked requests cannot move on; requests that need review move on only once
-// Compliance has signed off by adding the label "compliance-approved". This is what makes the
-// verdict a control, not just a label.
-export const APPROVED_LABEL = 'compliance-approved';
-
+// or -> Done). Daylight checks the request again as it stands now: Blocked requests cannot move on;
+// requests that need review move on only with a valid compliance sign-off (see approvalFor). This
+// is what makes the verdict a control, not just a label. Anything Daylight cannot check is refused.
 export async function bookingValidator(args) {
-  try {
-    const key = args?.issue?.key;
-    if (!key) return { result: true };
-    const rec = await store.getRequest(key);
-    if (!rec) return { result: false, errorMessage: 'Daylight has not checked this request yet. Open the Sunshine check panel and press Check, then try again.' };
-    const total = typeof rec.total === 'number' ? ` ($${rec.total.toLocaleString('en-US')})` : '';
-    if (rec.verdictKey === 'block')
-      return { result: false, errorMessage: `Daylight has this request Blocked${total}. Change the request until the Sunshine check passes; its comment lists what to fix.` };
-    if (rec.verdictKey === 'review') {
-      const issue = await jira.asApp.getIssue(key);
-      const labels = issue?.fields?.labels || [];
-      if (!labels.includes(APPROVED_LABEL))
-        return { result: false, errorMessage: `Daylight says this request needs compliance review${total}. Compliance signs off by adding the label "${APPROVED_LABEL}".` };
-    }
-    return { result: true };
-  } catch (e) {
-    console.error(e);
-    // Fail closed: a compliance control that cannot check should not wave a payment through.
-    return { result: false, errorMessage: 'Daylight could not check this request just now. Try again in a minute.' };
-  }
+  return validateBooking(args, { checkIssue: (key) => service.checkIssue(key, { asApp: true }), approvalFor });
 }

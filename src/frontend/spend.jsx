@@ -40,6 +40,25 @@ const tile = xcss({
 
 const panel = xcss({ paddingTop: 'space.200', width: '100%' });
 
+// Wider tiles for the charts, so legends and category labels are not cut short.
+const chartTile = xcss({
+  padding: 'space.200',
+  borderRadius: 'radius.medium',
+  borderColor: 'color.border',
+  borderStyle: 'solid',
+  borderWidth: 'border.width',
+  backgroundColor: 'elevation.surface.raised',
+  flexGrow: 1,
+  minWidth: '380px',
+});
+
+// "Page › Section" with no level repeated (older stored records have no path).
+const crumb = (page, section, path) => {
+  if (path) return path;
+  const parts = [page, ...String(section || '').split('›')].map((x) => String(x || '').trim()).filter(Boolean);
+  return parts.filter((x, i) => i === 0 || x.toLowerCase() !== parts[i - 1].toLowerCase()).join(' › ');
+};
+
 const LOZENGE = { blocked: 'removed', needs_info: 'moved', escalate: 'inprogress', ready: 'success' };
 
 const usd = (n) => `$${Math.round(n || 0).toLocaleString('en-US')}`;
@@ -80,7 +99,7 @@ function AuditTrail({ rows }) {
   };
   const body = rows.map((r) => {
     const ev = r.evidence?.[0];
-    const rule = ev ? `${ev.page} › ${ev.section}${ev.version ? ` (version ${ev.version})` : ''}` : 'No clause needed';
+    const rule = ev ? `${crumb(ev.page, ev.section, ev.path)}${ev.version ? ` (version ${ev.version})` : ''}` : 'No clause needed';
     return {
       key: r.issueKey,
       cells: [
@@ -145,11 +164,11 @@ function PolicyConflicts({ conflicts }) {
       <Stack space="space.050">
         {conflicts.map((k) => (
           <Text key={`${k.key}-${k.proseAmount}`}>
-            {k.prose.url ? <Link href={k.prose.url}>{`${k.prose.pageTitle} › ${k.prose.heading}`}</Link> : `${k.prose.pageTitle} › ${k.prose.heading}`}
+            {k.prose.url ? <Link href={k.prose.url}>{crumb(k.prose.pageTitle, k.prose.heading)}</Link> : crumb(k.prose.pageTitle, k.prose.heading)}
             {` says ${usd(k.proseAmount)}${k.proseUnit ? ` ${k.proseUnit}` : ''} for ${k.category}. The ${k.matrix.pageTitle} ${k.matrixField} is ${usd(k.matrixAmount)}.`}
           </Text>
         ))}
-        <Text>LedgerLens follows the matrix and flags requests that fall between the two figures. Update one page so they agree.</Text>
+        <Text>LedgerLens applies the stricter figure and holds any request between the two as Needs confirmation until the limit is confirmed. Update one page so they agree.</Text>
       </Stack>
     </SectionMessage>
   );
@@ -164,7 +183,11 @@ function DemoSetup({ projectKey, onDone }) {
     setStep(null);
     setError(msg);
   };
-  const run = async () => {
+  // A call that fails outright (a timeout, a dropped connection) must not leave the spinner
+  // up with no button: show the error and bring the button back so the admin can retry.
+  const run = () =>
+    runSteps().catch((e) => fail(`Setup stopped: ${e?.message || 'a call to LedgerLens failed'}. Press Set up the demo to carry on; finished steps are skipped.`));
+  const runSteps = async () => {
     setError(null);
     setStep('Writing the finance policy to Confluence…');
     const pol = await invoke('setupDemo', { stage: 'policy' });
@@ -276,7 +299,7 @@ function App() {
   const catchUp = async () => {
     setState((s) => ({ ...s, catching: true, toggleError: null }));
     for (let i = 0; i < 30; i++) {
-      const res = await invoke('catchUp');
+      const res = await invoke('catchUp').catch((e) => ({ ok: false, error: e?.message || 'The review call failed. Try again.' }));
       if (!res.ok) {
         setState((s) => ({ ...s, catching: false, toggleError: res.error }));
         return;
@@ -403,17 +426,17 @@ function App() {
       </Inline>
 
       <Inline space="space.300" shouldWrap alignBlock="start">
-        <Box xcss={tile}>
+        <Box xcss={chartTile}>
           <DonutChart
             title="Where the money stands (USD)"
-            data={byVerdict.filter((x) => x.usd > 0)}
-            colorAccessor="label"
+            data={byVerdict}
+            colorAccessor="status"
             labelAccessor="label"
             valueAccessor="usd"
             height={280}
           />
         </Box>
-        <Box xcss={tile}>
+        <Box xcss={chartTile}>
           <StackBarChart
             title="Spend by category (USD)"
             data={byCategory}

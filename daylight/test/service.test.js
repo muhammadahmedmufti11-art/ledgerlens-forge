@@ -13,7 +13,7 @@ import { summarize } from '../src/core/review.js';
 import { csvToRoster } from '../src/core/roster.js';
 
 const NOW = new Date('2026-12-17T10:00:00Z');
-const WHEN = 'Dec 24 2026';
+const WHEN = 'Dec 28 2026';
 
 function fakeStore() {
   const pay = new Map();

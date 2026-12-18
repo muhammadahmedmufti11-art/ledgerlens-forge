@@ -54,13 +54,22 @@ const quote = xcss({
   borderLeftColor: 'color.border.bold',
 });
 
-// Where the request goes next, as a path the approver can read at a glance.
+// "Page › Section" with no level repeated (older stored citations have no path).
+const crumb = (cite) => {
+  if (cite.path) return cite.path;
+  const parts = [cite.page, ...String(cite.section || '').split('›')].map((x) => String(x || '').trim()).filter(Boolean);
+  return parts.filter((x, i) => i === 0 || x.toLowerCase() !== parts[i - 1].toLowerCase()).join(' › ');
+};
+
+// Where the request goes next, as a path the approver can read at a glance. The step names
+// the same role as the comment's next step and the assignment.
 function approvalPath(r) {
+  const missingInfo = r.missing?.length > 0;
   const nextStep = {
     ready: 'Line manager',
     escalate: r.approver,
-    needs_info: 'Requester adds details',
-    blocked: 'Finance Controller',
+    needs_info: missingInfo ? 'Requester adds details' : `${r.approver} confirms limit`,
+    blocked: `${r.approver} decides`,
   }[r.verdict];
   const steps = ['Raised', 'Policy check', nextStep, 'Finance pays'];
   return steps.map((label, i) => ({
@@ -89,10 +98,10 @@ function Check({ check, showQuote = false }) {
         {cite &&
           (cite.url ? (
             <Link href={cite.url} openNewTab>
-              {`${cite.page} › ${cite.section}`}
+              {crumb(cite)}
             </Link>
           ) : (
-            <Text size="small" color="color.text.subtle">{`${cite.page} › ${cite.section}`}</Text>
+            <Text size="small" color="color.text.subtle">{crumb(cite)}</Text>
           ))}
       </Stack>
     </Inline>
@@ -135,13 +144,16 @@ function App() {
   const r = state.result;
   const ui = VERDICT_UI[r.verdict];
   const problems = r.checks.filter((c) => c.status === 'fail' || c.status === 'warn');
-  const others = r.checks.filter((c) => c.status === 'pass' || c.status === 'info');
+  // The amount is already the heading; it is listed only when AI read it and it needs confirming.
+  const others = r.checks.filter(
+    (c) => (c.status === 'pass' || c.status === 'info') && !(c.id === 'amount' && c.status === 'pass' && !r.aiAssisted?.includes('amount'))
+  );
 
   const auto = state.autopilot;
   return (
     <Stack space="space.200">
       {auto && (
-        <SectionMessage appearance="discovery" title={`Autopilot reviewed this ${auto.seconds ? `${auto.seconds} seconds` : 'moments'} after it was raised`}>
+        <SectionMessage appearance="discovery" title={auto.catchUp ? 'Autopilot reviewed this open request' : 'Autopilot reviewed this when it was raised'}>
           <Text>
             {auto.links?.length
               ? `It posted the review below and linked ${auto.links.map((l) => l.to).join(', ')}.`
@@ -172,7 +184,13 @@ function App() {
       </Box>
 
       <ProgressTracker label="Approval path" items={approvalPath(r)} />
-      {state.approverAccountId && (r.verdict === 'escalate' || r.verdict === 'blocked') && (
+      {r.nextStep && (
+        <Text>
+          <Strong>Next step: </Strong>
+          {r.nextStep}
+        </Text>
+      )}
+      {state.approverAccountId && (r.verdict === 'escalate' || r.verdict === 'blocked' || r.hold) && (
         <Inline space="space.100" alignBlock="center">
           <Text color="color.text.subtle">{`${r.approver}:`}</Text>
           <User accountId={state.approverAccountId} />

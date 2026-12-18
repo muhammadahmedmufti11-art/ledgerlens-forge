@@ -29,15 +29,18 @@ const VERDICT_LOOK = {
   clear: { appearance: 'success', message: 'success', title: 'Clear to proceed' },
 };
 const STATUS_LOOK = { block: 'removed', review: 'moved', info: 'new', pass: 'success' };
-const STATUS_WORD = { block: 'Blocks', review: 'Review', info: 'Note', pass: 'OK' };
+const STATUS_WORD = { block: 'Blocked', review: 'Review', info: 'Note', pass: 'Clear' };
 
 const usd = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const badge = xcss({ minWidth: '64px' });
 const card = xcss({ padding: 'space.150', borderRadius: 'radius.medium', backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width' });
 
 function Finding({ c }) {
   return (
     <Inline space="space.100" alignBlock="start">
-      <Lozenge appearance={STATUS_LOOK[c.status]}>{STATUS_WORD[c.status]}</Lozenge>
+      <Box xcss={badge}>
+        <Lozenge appearance={STATUS_LOOK[c.status]}>{STATUS_WORD[c.status]}</Lozenge>
+      </Box>
       <Stack space="space.025">
         <Text>
           <Strong>{c.area}.</Strong> {c.text}
@@ -55,11 +58,11 @@ function Finding({ c }) {
 function Roster({ rows }) {
   const head = {
     cells: [
-      { key: 'who', content: 'At the table' },
-      { key: 'st', content: 'State law' },
-      { key: 'share', content: 'Share' },
-      { key: 'cms', content: 'CMS Open Payments' },
-      { key: 'res', content: 'Result' },
+      { key: 'who', content: 'At the table', width: 28 },
+      { key: 'st', content: 'State law', width: 14 },
+      { key: 'share', content: 'Share', width: 12 },
+      { key: 'cms', content: 'CMS Open Payments', width: 30 },
+      { key: 'res', content: 'Result', width: 16 },
     ],
   };
   return (
@@ -132,7 +135,12 @@ function App() {
   const act = async (name, payload, done) => {
     setBusy(name);
     setNote(null);
-    const r = await invoke(name, payload);
+    let r;
+    try {
+      r = await invoke(name, payload);
+    } catch (e) {
+      r = { ok: false, error: 'Daylight did not answer in time. Try again.' };
+    }
     setBusy('');
     setNote(r.ok ? { kind: 'success', text: done } : { kind: 'error', text: r.error });
     if (r.ok) await load();

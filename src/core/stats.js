@@ -7,6 +7,9 @@ export const MINUTES_PER_MANUAL_CHECK = 20;
 
 const VERDICT_ORDER = ['blocked', 'needs_info', 'escalate', 'ready'];
 const VERDICT_NAME = { blocked: 'Outside policy', needs_info: 'Missing information', escalate: 'Needs senior approval', ready: 'Ready for approval' };
+// Short names that fit a chart legend. Both charts list every status in this order, even at
+// zero, so each status keeps the same palette colour in the donut and the bar chart.
+export const STATUS_SHORT = { blocked: 'Outside policy', needs_info: 'Needs info', escalate: 'Senior approval', ready: 'Ready' };
 
 function median(nums) {
   const a = nums.filter((n) => Number.isFinite(n)).sort((x, y) => x - y);
@@ -53,24 +56,22 @@ export function buildStats(results, records = []) {
   const byVerdict = VERDICT_ORDER.map((v) => {
     const rows = results.filter((r) => r.verdict === v);
     const usd = Math.round(rows.reduce((sum, r) => sum + (r.usdAmount || 0), 0));
-    return { verdict: VERDICT_NAME[v], label: `${VERDICT_NAME[v]} (${rows.length})`, count: rows.length, usd };
-  }).filter((x) => x.count);
+    return { verdict: VERDICT_NAME[v], status: STATUS_SHORT[v], label: STATUS_SHORT[v], count: rows.length, usd };
+  });
 
   const cat = new Map();
   for (const r of results) {
     if (r.usdAmount == null) continue;
     const c = r.category || 'Uncategorised';
-    const row = cat.get(c) || { category: c, held: 0, senior: 0, ready: 0 };
-    if (r.verdict === 'blocked' || r.verdict === 'needs_info') row.held += r.usdAmount;
-    else if (r.verdict === 'escalate') row.senior += r.usdAmount;
-    else row.ready += r.usdAmount;
+    const row = cat.get(c) || { category: c, total: 0, blocked: 0, needs_info: 0, escalate: 0, ready: 0 };
+    const v = r.verdict in STATUS_SHORT ? r.verdict : 'ready';
+    row[v] += r.usdAmount;
+    row.total += r.usdAmount;
     cat.set(c, row);
   }
   const byCategory = [];
-  for (const row of [...cat.values()].sort((a, b) => b.held + b.senior + b.ready - (a.held + a.senior + a.ready))) {
-    if (row.held) byCategory.push({ category: row.category, type: 'Held', usd: Math.round(row.held) });
-    if (row.senior) byCategory.push({ category: row.category, type: 'Senior approval', usd: Math.round(row.senior) });
-    if (row.ready) byCategory.push({ category: row.category, type: 'Ready', usd: Math.round(row.ready) });
+  for (const row of [...cat.values()].sort((a, b) => b.total - a.total)) {
+    for (const v of VERDICT_ORDER) byCategory.push({ category: row.category, type: STATUS_SHORT[v], usd: Math.round(row[v]) });
   }
 
   const recordFor = new Map(records.map((r) => [r.issueKey, r]));
@@ -85,8 +86,9 @@ export function buildStats(results, records = []) {
       amount: r.amount,
       currency: r.currency,
       approver: r.verdict === 'escalate' ? r.approver : null,
-      // An escalation tier names the final approver, so show it beside the first finding.
-      why: [r.problems[0], r.escalation].filter((x, i, a) => x && a.indexOf(x) === i).join(' '),
+      // Every finding, as the Rovo triage action reports it, so the two never disagree.
+      why: (r.problems || []).filter((x, i, a) => x && a.indexOf(x) === i).join(' '),
+      nextStep: r.nextStep || null,
       autopilotSeconds: recordFor.get(r.issueKey)?.seconds ?? null,
     }));
 

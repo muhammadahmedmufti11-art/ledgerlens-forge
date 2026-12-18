@@ -2,6 +2,36 @@ import { DEMO_NPIS } from './demo-registry.js';
 import { parseNppes } from '../core/npi.js';
 import { classifyNature, NATURE_KEY, FORMS } from '../core/nature.js';
 
+// Days that are no day for a speaker dinner or an advisory board (US holidays and the eves people
+// take off), as month-day. Weekends are skipped too.
+const OFF_DAYS = new Set(['01-01', '07-04', '11-11', '12-24', '12-25', '12-31']);
+const isOrdinary = (d) => d.getUTCDay() !== 0 && d.getUTCDay() !== 6 && !OFF_DAYS.has(d.toISOString().slice(5, 10));
+
+/** The first ordinary weekday on or after the given day (forward only). */
+export function ordinaryWeekday(date) {
+  let d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  while (!isOrdinary(d)) d = new Date(d.getTime() + 86400000);
+  return d;
+}
+
+/**
+ * The date the demo requests use: an ordinary weekday about a week from today, kept inside this
+ * program year (so the running totals add up) and after today.
+ */
+export function demoDate(today = new Date()) {
+  const year = today.getUTCFullYear();
+  let d = ordinaryWeekday(new Date(today.getTime() + 7 * 86400000));
+  if (d.getUTCFullYear() !== year) {
+    // Late December: take the last ordinary weekday of the year that is still after today.
+    d = new Date(Date.UTC(year, 11, 30));
+    while (!isOrdinary(d) && d.getTime() > today.getTime()) d = new Date(d.getTime() - 86400000);
+    if (d.getTime() <= today.getTime()) d = new Date(Date.UTC(year, 11, 30));
+  }
+  return d;
+}
+
+export const usDay = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+
 // The demo's requests, written the way field teams write them. Dates are set when the demo is
 // set up, so the running totals always fall in the current program year.
 export function demoRequests(when) {

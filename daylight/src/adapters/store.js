@@ -83,6 +83,13 @@ export async function claim(key, minutes = 10) {
   }
 }
 
+// The request as Compliance approved it (a fingerprint of who is paid, for what and how much),
+// keyed by the changelog entry that added the "compliance-approved" label.
+export const getApproval = async (issueKey) => (await kvs.get(`appr:${issueKey}`)) || null;
+export async function setApproval(issueKey, approval) {
+  await kvs.set(`appr:${issueKey}`, approval);
+}
+
 export async function getSettings() {
   return (await kvs.get('settings')) || { autopilotProjects: [] };
 }

@@ -3,7 +3,7 @@
 // requests in the current Jira project, where Autopilot checks them as they arrive.
 import api, { route } from '@forge/api';
 import { DEFAULT_POLICY_PAGES, POLICY_TITLE } from '../data/default-policy.js';
-import { demoRequests, demoHistoryRecords } from '../data/demo-requests.js';
+import { demoRequests, demoHistoryRecords, demoDate, usDay } from '../data/demo-requests.js';
 import { policyLabel, policyPageId, resetPolicyCache } from './confluence.js';
 import { createIssue } from './jira.js';
 import * as store from './store.js';
@@ -61,17 +61,20 @@ export async function seedHistory(today = new Date()) {
   return rows.length;
 }
 
-/** The date the demo requests use: a week from today, kept inside this year. */
+/** The date the demo requests use: an ordinary weekday about a week out, inside this year. */
 export function demoWhen(today = new Date()) {
-  let d = new Date(today.getTime() + 7 * 86400000);
-  if (d.getUTCFullYear() !== today.getUTCFullYear()) d = new Date(Date.UTC(today.getUTCFullYear(), 11, 31));
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+  return usDay(demoDate(today));
 }
 
-/** Raises the next few demo requests that don't exist yet. */
-export async function raiseRequests(projectKey, existingSummaries, max = 3) {
-  const todo = demoRequests(demoWhen()).filter((r) => !existingSummaries.includes(r.summary)).slice(0, max);
+/** Raises every demo request that doesn't exist yet (pressing again adds only what is missing). */
+export async function raiseRequests(projectKey, existingSummaries, max = Infinity) {
+  const missing = demoRequests(demoWhen()).filter((r) => !existingSummaries.includes(r.summary));
   const made = [];
-  for (const r of todo) made.push((await createIssue(projectKey, r.summary, r.text)).key);
-  return { made, left: demoRequests(demoWhen()).filter((r) => !existingSummaries.includes(r.summary)).length - made.length };
+  const raisedBy = new Set();
+  for (const r of missing.slice(0, max)) {
+    const issue = await createIssue(projectKey, r.summary, r.text);
+    made.push(issue.key);
+    raisedBy.add(issue.raisedBy);
+  }
+  return { made, left: missing.length - made.length, raisedBy: [...raisedBy] };
 }

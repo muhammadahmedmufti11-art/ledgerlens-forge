@@ -1,6 +1,6 @@
 // The policy check. Every finding carries the clause it rests on, so the agent and the
 // issue panel can show *why*, and a human approver can verify it in one click.
-import { formatCitations } from './retrieve.js';
+import { formatCitations, breadcrumb } from './retrieve.js';
 import { findDuplicates } from './duplicates.js';
 import { allowanceApplies } from './policy.js';
 
@@ -87,14 +87,22 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
   }
   let approver = row?.approver || 'Line manager';
   let verdict = VERDICT.READY;
+  // Whoever the policy says approves exceptions owns every request held outside policy.
+  const exceptionRole = index.exceptionApprover?.role || 'Finance Controller';
+  let overCap = false;
+  let hold = null;
   if (row && amt != null) {
     if (row.hardLimit != null && Number.isFinite(row.hardLimit) && amt > row.hardLimit) {
-      add('hard-limit', 'fail', `${fmt(amt, cur)} is over the ${row.category} cap of ${fmt(row.hardLimit, cur)}. Policy needs a written exception.`, `${catWord} maximum limit cap exception`, matrixCite(row));
+      add('hard-limit', 'fail', `${fmt(amt, cur)} is over the ${row.category} cap of ${fmt(row.hardLimit, cur)}, so it needs a written exception from the ${exceptionRole}.`, `${catWord} maximum limit cap exception`, matrixCite(row));
       verdict = VERDICT.BLOCKED;
+      overCap = true;
     } else if (row.hardLimit != null) {
       add('hard-limit', 'pass', `Under the ${row.category} cap of ${fmt(row.hardLimit, cur)}.`);
     }
-    if (row.autoApproveUpTo != null && amt <= row.autoApproveUpTo) {
+    // Over the cap, the exception is the one decision left; normal routing waits for it.
+    if (overCap) {
+      // no approver finding: it would name a second decider
+    } else if (row.autoApproveUpTo != null && amt <= row.autoApproveUpTo) {
       approver = 'Line manager';
       add('approver', 'pass', `Within the ${fmt(row.autoApproveUpTo, cur)} line-manager limit for ${row.category}.`, `${catWord} approval limit manager`, matrixCite(row));
     } else if (row.autoApproveUpTo != null) {
@@ -105,7 +113,8 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
     const tier = [...(index.escalations || [])].reverse().find((e) => amt > e.threshold);
     if (tier) {
       approver = tier.approver;
-      add('escalation', 'warn', `Over ${fmt(tier.threshold, cur)}, so it also needs ${tier.approver}.`, tier.sentence);
+      if (overCap) add('escalation', 'info', `If the exception is granted, it is over ${fmt(tier.threshold, cur)}, so ${tier.approver} approval follows.`, tier.sentence);
+      else add('escalation', 'warn', `Over ${fmt(tier.threshold, cur)}, so it also needs ${tier.approver}.`, tier.sentence);
       if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;
     }
     // Receipts.
@@ -117,21 +126,30 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
     } else if (row.receiptOver != null) {
       add('receipt', 'pass', req.hasReceipt ? `Receipt attached (${req.receiptFiles.join(', ') || 'noted in request'}).` : `No receipt needed under ${fmt(row.receiptOver, cur)}.`);
     }
-    // The policy pages disagree on this category, and this request falls in the gap between them.
+    // The policy pages disagree on this category. LedgerLens applies the stricter figure, and a
+    // request between the two is held until someone confirms which limit applies.
     for (const k of (index.conflicts || []).filter((x) => x.key === row.key)) {
-      const lo = Math.min(k.proseAmount, k.matrixAmount);
-      const hi = Math.max(k.proseAmount, k.matrixAmount);
-      if (amt > lo && amt <= hi) {
+      const strict = Math.min(k.proseAmount, k.matrixAmount);
+      const loose = Math.max(k.proseAmount, k.matrixAmount);
+      if (!(amt > strict && amt <= loose)) continue;
+      const proseLimit = `${fmt(k.proseAmount, cur)}${k.proseUnit ? ` ${k.proseUnit}` : ''}`;
+      const both = `${k.prose.pageTitle} says ${proseLimit} for ${row.category}, but the ${k.matrix.pageTitle} ${k.matrixField} is ${fmt(k.matrixAmount, cur)}.`;
+      const citations = [
+        { ref: '[1]', page: k.prose.pageTitle, section: k.prose.heading, url: k.prose.url, excerpt: k.prose.sentence, score: null },
+        matrixCite(row),
+      ].filter(Boolean);
+      if (k.proseAmount < k.matrixAmount) {
+        // The prose page is stricter, and nothing else enforces it: hold the request.
         checks.push({
           id: 'policy-conflict',
-          status: 'warn',
-          message: `The policy pages disagree here. ${k.prose.pageTitle} says ${fmt(k.proseAmount, cur)}${k.proseUnit ? ` ${k.proseUnit}` : ''} for ${row.category}, but the ${k.matrix.pageTitle} ${k.matrixField} is ${fmt(k.matrixAmount, cur)}. LedgerLens used the matrix, and this request falls between the two, so the approver should confirm which applies.`,
-          citations: [
-            { ref: '[1]', page: k.prose.pageTitle, section: k.prose.heading, url: k.prose.url, excerpt: k.prose.sentence, score: null },
-            matrixCite(row),
-          ].filter(Boolean),
+          status: 'fail',
+          message: `Needs confirmation: the policy pages disagree. ${both} LedgerLens applied the stricter ${proseLimit}, and this request is over it, so it is held until the ${exceptionRole} confirms which limit applies.`,
+          citations,
         });
-        if (verdict === VERDICT.READY) verdict = VERDICT.ESCALATE;
+        hold = 'confirm';
+      } else {
+        // The matrix is stricter, and the checks above already apply it.
+        checks.push({ id: 'policy-conflict', status: 'warn', message: `The policy pages disagree. ${both} LedgerLens applied the stricter ${fmt(k.matrixAmount, cur)} from the matrix.`, citations });
       }
     }
     // A yearly allowance in the prose ("up to USD 2,000 per year") counts this requester's year so far.
@@ -182,14 +200,24 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
   }
 
   const missing = checks.filter((c) => c.status === 'fail' && ['amount', 'category', 'justification', 'receipt'].includes(c.id));
-  if (missing.length && verdict !== VERDICT.BLOCKED) verdict = VERDICT.NEEDS_INFO;
+  if ((missing.length || hold) && verdict !== VERDICT.BLOCKED) verdict = VERDICT.NEEDS_INFO;
+  if (verdict === VERDICT.BLOCKED) hold = null;
+
+  // One citation path per finding, with no level repeated.
+  for (const c of checks) for (const cite of c.citations || []) cite.path = breadcrumb(cite.page, cite.section);
+
+  const decider = verdict === VERDICT.BLOCKED || hold ? exceptionRole : approver;
+  const nextStep = nextStepFor({ verdict, hold, overCap, strong, missing, decider, row, cur, catWord });
 
   return {
     issueKey: req.issueKey,
     verdict,
-    verdictLabel: LABEL[verdict],
-    // Who clears a blocked request is whoever the policy says approves exceptions.
-    approver: verdict === VERDICT.BLOCKED ? index.exceptionApprover?.role || 'Finance Controller' : approver,
+    // A request held only for a policy conflict is waiting on a decision, not on the requester.
+    verdictLabel: hold && !missing.length ? 'Needs confirmation' : LABEL[verdict],
+    hold,
+    // Who clears a blocked or held request is whoever the policy says approves exceptions.
+    approver: decider,
+    nextStep,
     request: {
       kind: req.kind,
       amount: req.amount,
@@ -207,16 +235,38 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
   };
 }
 
+const MISSING_WORDS = { amount: 'the amount, with currency', category: 'the spend category', justification: 'the business purpose', receipt: 'the receipt or invoice' };
+
+/** The one thing that moves the request on, and who does it. */
+function nextStepFor({ verdict, hold, overCap, strong, missing, decider, row, cur }) {
+  if (verdict === VERDICT.BLOCKED && overCap) {
+    return `The ${decider} decides: grant a written exception to go over the ${row.category} cap of ${fmt(row.hardLimit, cur)}, or turn the request down.`;
+  }
+  if (verdict === VERDICT.BLOCKED) {
+    const keys = (strong || []).map((m) => m.issueKey).join(', ');
+    return `The ${decider} decides: confirm this is not the same expense as ${keys || 'the earlier request'}, or close it as a duplicate.`;
+  }
+  if (missing.length) {
+    const what = missing.map((m) => MISSING_WORDS[m.id] || m.id);
+    const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : what[0];
+    return `The requester adds ${list}${hold ? `; the ${decider} then confirms which limit applies` : ''}.`;
+  }
+  if (hold) return `The ${decider} confirms which ${row.category} limit applies before anyone approves it.`;
+  if (verdict === VERDICT.ESCALATE) return `The ${decider} approves or declines it.`;
+  return 'The line manager approves or declines it.';
+}
+
 /** Plain-text summary used in Jira comments and as the agent's action result headline. */
 export function summarize(result) {
   const lines = [`LedgerLens check on ${result.issueKey}: ${result.verdictLabel}.`];
   const r = result.request;
   lines.push(`Request: ${fmt(r.amount, r.currency)}${r.category ? `, ${r.category}` : ''}${r.vendor ? `, ${r.vendor}` : ''}.`);
   if (result.verdict !== VERDICT.BLOCKED && result.verdict !== VERDICT.NEEDS_INFO) lines.push(`Approver: ${result.approver}.`);
+  if (result.nextStep) lines.push(`Next step: ${result.nextStep}`);
   // Each finding carries its own clause, so an answer built from this never pairs a finding with another finding's link.
   for (const c of result.checks.filter((x) => x.status === 'fail' || x.status === 'warn')) {
     const cite = (c.citations || []).find((x) => x.url);
-    lines.push(`- ${c.message}${cite ? ` [Policy: ${cite.page}, ${cite.section}: ${cite.url}]` : ''}`);
+    lines.push(`- ${c.message}${cite ? ` [Policy: ${breadcrumb(cite.page, cite.section).split(' › ').join(', ')}: ${cite.url}]` : ''}`);
   }
   return lines.join('\n');
 }

@@ -165,7 +165,7 @@ panel.define('example', async ({ context }) => {
     const d = new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
     await jira.setDescription(
       key,
-      `Lunch and learn for Dr. Rachel Whitfield (NPI 1900000054) on ${d} at her clinic in Austin, TX.\nLunch $180 for 6 attendees, no alcohol.\nSigned agreement attached.`
+      `Lunch and learn for Dr. Samuel Whitfield (NPI 1900000054) on ${d} at the clinic in Austin, TX.\nLunch $180 for 6 attendees, no alcohol.\nSigned agreement attached.`
     );
     return { ok: true };
   } catch (e) {
@@ -178,6 +178,8 @@ panel.define('record', async ({ payload, context }) => {
     if (!(await jira.canComment(key))) return { ok: false, error: 'You need permission to comment on this issue to change its ledger entry.' };
     const r = await service.checkIssue(key);
     if (payload.status === 'paid' && r.verdictKey === 'block') return { ok: false, error: 'A blocked request cannot be marked as paid. Fix what blocks it first.' };
+    if (payload.status === 'paid' && r.verdictKey === 'review' && !(r.labels || []).includes(APPROVED_LABEL))
+      return { ok: false, error: `This request needs compliance review. Compliance signs off by adding the label "${APPROVED_LABEL}"; then it can be marked as paid.` };
     return { ok: true, record: await store.recordRequest(key, r, payload.status) };
   } catch (e) {
     return failure(e);

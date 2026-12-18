@@ -157,8 +157,10 @@ export function mealLimitFor(policy, text) {
   const meals = policy.meals || [];
   const pick = (re) => meals.find((m) => re.test(String(m.setting).toLowerCase()));
   if (/advisory/.test(s)) return pick(/advisory/) || null;
-  if (/speaker|dinner program|restaurant|hotel/.test(s)) return pick(/speaker/) || null;
+  if (/speaker|dinner program|restaurant|hotel|tavern|\bbar\b|caf[eé]|bistro|grill|steakhouse|brasserie|trattoria|kitchen/.test(s)) return pick(/speaker/) || null;
   if (/travel|per diem/.test(s)) return pick(/travel/) || null;
   if (/office|in-service|lunch and learn|clinic|practice/.test(s)) return pick(/office/) || null;
-  return null;
+  // Setting not named: use the strictest limit, and say so.
+  const strictest = meals.filter((m) => m.perPerson > 0).sort((a, b) => a.perPerson - b.perPerson)[0];
+  return strictest ? { ...strictest, assumed: true } : null;
 }

@@ -55,6 +55,22 @@ function hoursIn(s) {
 function classifyInContext(clause, whole) {
   const c = classifyNature(clause);
   const ctx = whole.toLowerCase();
+  // The sentence the amount sits in.
+  // Titles like "Dr." are masked so they do not end a sentence.
+  const sentenceOf = () => {
+    const masked = whole.replace(/\b(Dr|Mr|Mrs|Ms|St|Jr|Sr|Inc|No|vs)\./g, '$1\u2024');
+    const probe = clause.replace(/\b(Dr|Mr|Mrs|Ms|St|Jr|Sr|Inc|No|vs)\./g, '$1\u2024').slice(0, 20);
+    return (masked.split(/(?<=[.;!?])\s/).find((x) => x.includes(probe)) || '').replace(/\u2024/g, '.');
+  };
+  if (!c.key) {
+    // "Speaker program dinner, $60 a head" is a meal, even inside a speaker program.
+    const sentence = sentenceOf();
+    if (/\b(dinner|lunch|breakfast|meals?|food|catering|catered|coffee|snacks?|a head|per head)\b/i.test(sentence) && !/\b(fee|honorari\w*|stipend|retainer)\b/i.test(sentence)) {
+      const word = sentence.match(/\b(dinner|lunch|breakfast|meals?|food|catering|catered|coffee|snacks?)\b/i);
+      const m = classifyNature(word ? word[0] : 'meal');
+      if (m.key === 'food') return { ...m, inferredFromContext: true };
+    }
+  }
   if (!c.key || c.key === 'honoraria') {
     let key = null;
     if (/\b(accredited|cme|continuing (medical )?education)\b/.test(ctx) && /\b(speak|faculty|lectur|present|talk)/.test(ctx)) key = 'speakerCme';
@@ -66,10 +82,7 @@ function classifyInContext(clause, whole) {
     }
     if (!c.key) {
       // Last try: the sentence the amount sits in.
-      // Titles like "Dr." are masked so they do not end a sentence.
-      const masked = whole.replace(/\b(Dr|Mr|Mrs|Ms|St|Jr|Sr|Inc|No|vs)\./g, '$1\u2024');
-      const probe = clause.replace(/\b(Dr|Mr|Mrs|Ms|St|Jr|Sr|Inc|No|vs)\./g, '$1\u2024').slice(0, 20);
-      const sentence = (masked.split(/(?<=[.;!?])\s/).find((x) => x.includes(probe)) || '').replace(/\u2024/g, '.');
+      const sentence = sentenceOf();
       if (sentence && sentence !== clause) return { ...classifyNature(sentence), inferredFromContext: true };
     }
   }
@@ -215,7 +228,7 @@ export function extractEngagement(text, { today = new Date(), lines: given = nul
     linesFrom: fromModel ? 'agent' : 'text',
     productType: /\b(device|implant|catheter|stent|diagnostic kit)\b/i.test(s) ? 'device' : /\bbiologic/i.test(s) ? 'biologic' : null,
     flags: {
-      alcohol: /\b(wine|beer|cocktails?|alcohol|open bar|bar tab|spirits|champagne)\b/i.test(s),
+      alcohol: /\b(wine|beer|cocktails?|alcohol|open bar|bar tab|spirits|champagne)\b/i.test(s.replace(/\b(no|without|zero|non)[- ](alcohol|alcoholic|wine|beer|drinks?)\b|\balcohol[- ]free\b|\bnon-?alcoholic\b/gi, '')),
       presentation: /\b(presentation|in-service|inservice|detail(ing)?|slide deck|lunch and learn|speaker program|educational talk|product talk)\b/i.test(s),
       educationEvent:
         /\b(accredited|cme|continuing medical education|ce credit)\b/i.test(s) &&

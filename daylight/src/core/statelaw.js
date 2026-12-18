@@ -21,11 +21,11 @@ export const STATE_RULES = {
     name: 'Minnesota',
     citation: 'Minn. Stat. § 151.461',
     basis: 'license',
-    appliesTo: ['drug'],
-    summary: 'One drug maker may not give a Minnesota practitioner gifts worth more than $50 a year in total, meals included. Publications and educational materials, samples and fair-value pay for real services do not count as gifts; services need a written agreement.',
+    appliesTo: ['drug', 'biologic'],
+    summary: 'One drug maker may not give a Minnesota practitioner gifts worth more than $50 a year in total, meals included. Samples, publications and educational materials are not gifts. Pay for services counts as a gift unless it is for a genuine research project; honoraria and expenses count unless the practitioner is faculty at a professional or educational conference.',
     giftAnnualCap: 50,
     giftCountsMeals: true,
-    serviceNeedsWrittenAgreement: true,
+    servicesCountAsGifts: true,
   },
   MA: {
     name: 'Massachusetts',
@@ -45,7 +45,7 @@ export const STATE_RULES = {
     name: 'New Jersey',
     citation: 'N.J.A.C. 13:45J-1.2, 1.4 and 1.6',
     basis: 'license',
-    appliesTo: ['drug'],
+    appliesTo: ['drug', 'biologic'],
     summary: 'Meals to prescribers must be modest (the state sets the per-meal value and adjusts it). A prescriber may take at most $10,000 a year in total, from all drug makers together, for promotional speaking, advisory boards and consulting; research, royalties and speaking at education events are outside that cap.',
     // Modest meal values under N.J.A.C. 13:45J-1.2, set each year by the Division of Consumer
     // Affairs. Latest published notice: 2024, $19 breakfast or lunch, $40 dinner (56 N.J.R. 521(b)).
@@ -121,8 +121,8 @@ export function checkStateRules(ctx, overrides = {}) {
   const licenseStates = up(ctx.licenseStates || ctx.states);
   const practiceStates = up(ctx.practiceState ? [ctx.practiceState] : ctx.states);
   const states = [...new Set([...licenseStates, ...practiceStates])];
-  const add = (state, severity, text, rule) =>
-    findings.push({ state, stateName: rule?.name || state, severity, text, citation: rule?.citation || '' });
+  const add = (state, severity, text, rule, tag) =>
+    findings.push({ state, stateName: rule?.name || state, severity, text, citation: rule?.citation || '', ...(tag ? { rule: tag } : {}) });
 
   for (const st of states) {
     const base = STATE_RULES[st];
@@ -156,16 +156,20 @@ export function checkStateRules(ctx, overrides = {}) {
     }
     if (r.giftAnnualCap && isGiftLike && (r.giftCountsMeals || !isMeal)) {
       const after = (Number(ctx.ytd?.gifts) || 0) + (Number(ctx.amount) || 0);
-      if (after > r.giftAnnualCap) add(st, 'block', `${r.name} caps gifts from one drug maker at $${fmt(r.giftAnnualCap)} a year per practitioner, meals included. Your company would reach $${fmt(after)} this year.`, r);
-      else if (after > r.giftAnnualCap * 0.8) add(st, 'review', `${r.name} caps gifts from one drug maker at $${fmt(r.giftAnnualCap)} a year. Your company would reach $${fmt(after)}.`, r);
+      if (after > r.giftAnnualCap) add(st, 'block', `${r.name} caps gifts from one drug maker at $${fmt(r.giftAnnualCap)} a year per practitioner, meals included. Your company would reach $${fmt(after)} this year.`, r, 'giftCap');
+      else if (after > r.giftAnnualCap * 0.8) add(st, 'review', `${r.name} caps gifts from one drug maker at $${fmt(r.giftAnnualCap)} a year. Your company would reach $${fmt(after)}.`, r, 'giftCap');
+    }
+    // Minnesota: pay for services is a gift unless it is for genuine research; speaking counts
+    // unless the practitioner is faculty at a professional or educational conference.
+    if (r.servicesCountAsGifts && ['consulting', 'speakerPromo', 'honoraria', 'speakerCme'].includes(nk)) {
+      if (nk === 'speakerCme' || ctx.educationEvent) add(st, 'info', `${r.name} allows honoraria for faculty at a professional or educational conference. Keep the agenda showing their faculty role.`, r);
+      else add(st, 'block', `${r.name} counts pay for services as a gift unless it is for a genuine research project, and gifts are capped at $${fmt(r.giftAnnualCap)} a year. This $${fmt(ctx.amount)} is over that. Move it to a research agreement or drop it.`, r, 'giftCap');
     }
     if (r.servicesAnnualCap && (r.servicesCapNatures || []).includes(nk) && !ctx.educationEvent) {
       const after = (Number(ctx.ytd?.services) || 0) + (Number(ctx.amount) || 0);
-      if (after > r.servicesAnnualCap) add(st, 'block', `${r.name} caps a prescriber's promotional speaking, advisory and consulting pay at $${fmt(r.servicesAnnualCap)} a year from all drug makers together. Your company alone would reach $${fmt(after)}.`, r);
-      else add(st, after > r.servicesAnnualCap * 0.5 ? 'review' : 'info', `${r.name} caps this prescriber at $${fmt(r.servicesAnnualCap)} a year from all drug makers together. Your company would be at $${fmt(after)}; only the prescriber knows the rest, so get their written attestation.`, r);
+      if (after > r.servicesAnnualCap) add(st, 'block', `${r.name} caps a prescriber's promotional speaking, advisory and consulting pay at $${fmt(r.servicesAnnualCap)} a year from all drug makers together. Your company alone would reach $${fmt(after)}.`, r, 'servicesCap');
+      else add(st, after > r.servicesAnnualCap * 0.5 ? 'review' : 'info', `${r.name} caps this prescriber at $${fmt(r.servicesAnnualCap)} a year from all drug makers together. Your company would be at $${fmt(after)}; only the prescriber knows the rest, so get their written attestation.`, r, 'servicesCap');
     }
-    if (r.serviceNeedsWrittenAgreement && ['consulting', 'speakerPromo', 'speakerCme', 'honoraria'].includes(nk) && !ctx.writtenAgreement)
-      add(st, 'review', `${r.name} needs a written agreement for paid services. None is linked.`, r);
     if (r.disclosureThreshold && (Number(ctx.amount) || 0) >= r.disclosureThreshold) {
       if (r.federalDisclosureExempt && ctx.covered) add(st, 'info', `${r.name} does not need this disclosed again: it goes to CMS, and the state gets CMS's data.`, { ...r, citation: r.federalDisclosureExempt });
       else add(st, 'info', `Reportable to ${r.disclosure.to} (${r.disclosure.note}).`, r);

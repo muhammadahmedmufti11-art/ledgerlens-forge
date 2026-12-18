@@ -122,3 +122,27 @@ test('the sign-in sheet CSV becomes an attendee list', () => {
   const lines = csvToRoster('Name,NPI,Role\n"Dr. Grace Chen",1900000062,MD\nLisa Park,,PharmD\n');
   assert.equal(lines, 'Dr. Grace Chen, MD, NPI 1900000062\nLisa Park, PharmD');
 });
+
+test('judge round 3 probes: caps add up across lines, meals read right, Minnesota services, example is clean', async () => {
+  const { svc } = setup();
+  const v = async (t) => svc.checkText(t);
+  const nonPass = (r) => (r.checks || []).filter((c) => c.status !== 'pass');
+
+  const a = await v('Lunch and learn for Dr. Samuel Whitfield (NPI 1900000054) on Jan 8 2027 at the clinic in Austin, TX.\nLunch $180 for 6 attendees, no alcohol.\nSigned agreement attached.');
+  assert.equal(a.verdictKey, 'clear');
+
+  const b = await v('Speaker program for Dr. Daniel Okafor (NPI 1900000021) on Dec 24 2026. Speaker fee $2,000 for 2 hours. Consulting fee $1,400 for 2 hours. Signed agreement attached. Needs assessment attached.');
+  const nj = nonPass(b).filter((c) => c.area === 'State law: New Jersey');
+  assert.equal(nj.length, 1);
+  assert.equal(nj[0].status, 'block');
+  assert.match(nj[0].text, /\$10,400/);
+
+  const c = await v('Dr. Jordan Ellis (NPI 1900000047) on Dec 24 2026. Coffee $10 for 1 person. Lunch $20 for 1 person in office.');
+  assert.ok(nonPass(c).some((x) => x.area === 'State law: Minnesota' && x.status === 'block' && /\$55\.50/.test(x.text)));
+
+  const d = await v('Speaker program dinner for Dr. Daniel Okafor (NPI 1900000021) at a restaurant in Newark on Dec 24 2026, $60 a head for 5 people. Presentation on Cardivex.');
+  assert.ok(nonPass(d).some((x) => /modest dinner to \$40/.test(x.text)));
+
+  const f = await v('Consulting fee $600 for 2 hours for Jordan Ellis (NPI 1900000047) on Dec 24 2026, advisory input on dosing. Signed agreement attached. Needs assessment attached.');
+  assert.ok(nonPass(f).some((x) => x.area === 'State law: Minnesota' && x.status === 'block' && /genuine research/.test(x.text)));
+});

@@ -104,11 +104,14 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
   }
 
   // ---------- Meals and company rules ----------
+  let signInAsked = false;
   for (const l of lines.filter((x) => x.natureKey === 'food')) {
     const lim = policy ? mealLimitFor(policy, allText) : null;
-    if (lim && l.perPerson > lim.perPerson) add('Meals', 'block', `The meal is $${$(l.perPerson)} a person ($${$(l.amount)} for ${l.attendees}), over the $${$(lim.perPerson)} limit for ${lim.setting.toLowerCase()}. Bring it under the limit before booking.`, { ...cite(lim), citation: `${cite(lim).citation}; ${OIG}` });
+    if (lim && !lim.assumed && l.perPerson > lim.perPerson) add('Meals', 'block', `The meal is $${$(l.perPerson)} a person ($${$(l.amount)} for ${l.attendees}), over the $${$(lim.perPerson)} limit for ${lim.setting.toLowerCase()}. Bring it under the limit before booking.`, { ...cite(lim), citation: `${cite(lim).citation}; ${OIG}` });
+    else if (lim?.assumed && l.perPerson > lim.perPerson) add('Meals', 'review', `The meal is $${$(l.perPerson)} a person, over the strictest meal limit ($${$(lim.perPerson)}, ${lim.setting.toLowerCase()}). The request doesn't say where it is, so name the setting (office, restaurant, advisory meeting) to check it.`, cite(lim));
+    else if (lim?.assumed) add('Meals', 'pass', `$${$(l.perPerson)} a person is within every meal limit in your policy.`, cite(lim));
     else if (lim) add('Meals', 'pass', `$${$(l.perPerson)} a person ($${$(l.amount)} for ${l.attendees}) is within the $${$(lim.perPerson)} limit for ${lim.setting.toLowerCase()}.`, cite(lim));
-    if (!l.attendees || (l.attendees === 1 && !e.roster)) add('Meals', 'review', 'Add the sign-in sheet. CMS divides the cost by everyone who ate and reports a share for each covered clinician among them.', { citation: '42 CFR 403.904(g)(1)' });
+    if (!l.attendees && !e.roster && !signInAsked && (signInAsked = true)) add('Meals', 'review', 'Add the sign-in sheet. CMS divides the cost by everyone who ate and reports a share for each covered clinician among them.', { citation: '42 CFR 403.904(g)(1)' });
   }
   if (flags.spouse) add('Meals', 'block', 'Spouses and guests may not be paid for.', { citation: 'PhRMA Code (2022); 105 CMR 970.006' });
   if (flags.alcohol && policy?.alcoholBanned && lines.some((l) => ['food', 'speakerPromo'].includes(l.natureKey)))
@@ -160,7 +163,12 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
     }
 
     // State law, payment by payment, for this person's states.
+    // Lines in this request add up: each line is checked on top of the ones before it, and a
+    // running cap keeps only its latest (highest) finding.
     const seen = new Set();
+    const capFinding = new Map();
+    const run = { gifts: impact ? impact.before.gifts : 0, services: impact ? impact.before.servicesPromo : 0 };
+    const stateFindings = [];
     for (const x of mine) {
       const findings = checkStateRules(
         {
@@ -178,11 +186,22 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
           policyBansAlcohol: !!policy?.alcoholBanned,
           offsite: flags.offsite,
           writtenAgreement: flags.writtenAgreement,
-          ytd: impact ? { gifts: impact.before.gifts, services: impact.before.servicesPromo } : {},
+          ytd: { gifts: run.gifts, services: run.services },
         },
         policy?.stateOverrides || {}
       );
+      if (['gift', 'entertainment', 'food'].includes(x.natureKey)) run.gifts = round(run.gifts + x.amount);
+      if (['consulting', 'speakerPromo', 'honoraria'].includes(x.natureKey)) {
+        run.services = round(run.services + x.amount);
+        run.gifts = round(run.gifts + x.amount); // only Minnesota reads services as gifts
+      }
       for (const f of findings) {
+        if (f.rule) capFinding.set(`${f.state}|${f.rule}`, f);
+        else stateFindings.push(f);
+      }
+    }
+    for (const f of [...stateFindings, ...capFinding.values()]) {
+      {
         if (seen.has(f.text) || (f.state === 'ALL' && p.role !== 'main')) continue;
         seen.add(f.text);
         anyLaw = anyLaw || f.state !== 'ALL';

@@ -2,10 +2,7 @@ modules:
   rovo:agent:
     - key: daylight-agent
       name: Daylight Sunshine Act Guard
-      description: "Checks planned payments to doctors and other clinicians before
-        they happen: the NPI registry, each person's state law, your HCP policy,
-        fair market value and the CMS Open Payments thresholds, so nothing
-        reaches the public database that should not have been paid."
+      description: "Checks planned payments to doctors before they happen: NPI registry, each person's state law, your HCP policy, fair market value and CMS Open Payments thresholds."
       icon: resource:static;daylight.svg
       prompt: |
         You are Daylight, a pre-payment compliance guard for life sciences companies (drug and device makers).
@@ -54,11 +51,7 @@ modules:
       name: Check HCP engagement
       function: checkHcpEngagement
       actionVerb: GET
-      description: "Checks a planned payment, meal, fee or gift to clinicians before
-        it happens. Reads the NPI registry, divides meals by everyone who ate,
-        applies each person's state law, the company HCP policy and fair market
-        value rates, and the CMS Open Payments thresholds. Returns the verdict,
-        cited findings and a per-person list."
+      description: "Checks a planned payment, meal, fee or gift to clinicians: NPI registry, meal split by everyone who ate, each person's state law, HCP policy, fair market value and CMS thresholds. Returns verdict, cited findings, per-person list."
       inputs:
         issueKey:
           title: Issue key
@@ -217,7 +210,6 @@ modules:
       handler: index.panelResolver
     - key: desk-resolver
       handler: index.deskResolver
-      timeoutSeconds: 120
     - key: autopilot
       handler: index.autopilotHandler
 
@@ -231,7 +223,7 @@ resources:
 
 app:
   rovo:
-    tag: compliance
+    tag: health
     description: Checks planned payments to clinicians against the Sunshine Act,
       state law and your HCP policy
     keywords:

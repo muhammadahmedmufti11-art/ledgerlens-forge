@@ -204,8 +204,11 @@ desk.define('setupDemo', async ({ context }) => {
     const s = await store.getSettings();
     if (!(s.autopilotProjects || []).includes(pk)) await store.setSettings({ ...s, autopilotProjects: [...(s.autopilotProjects || []), pk] });
     const existing = (await jira.asUser.projectIssues(pk, 100)).map((i) => i.fields?.summary);
-    const raised = await raiseRequests(pk, existing, 3);
     resetPolicyCache();
+    const raised = await raiseRequests(pk, existing, 3);
+    for (const key of raised.made) {
+      await reviewIssue(key).catch((e) => console.error(`Demo review failed on ${key}:`, e.message));
+    }
     return { ok: true, policyCreated: page.created, seeded, raised: raised.made, left: raised.left, total: demoRequests('x').length };
   } catch (e) {
     return failure(e);
@@ -226,6 +229,23 @@ async function autopilotOn(projectKey) {
   return env.includes(projectKey) || (s.autopilotProjects || []).includes(projectKey);
 }
 
+// Checks one request, comments the verdict and records it in the ledger. Used by the trigger
+// and by the demo setup (issues the app raises itself do not fire the trigger).
+async function reviewIssue(key) {
+  const r = await service.checkIssue(key, { asApp: true });
+  const text = `${r.summary}`;
+  // Only requests that name a clinician or a sign-in sheet are payment requests.
+  if (!r.npi && !r.roster && !/\bNPI\b|attendees|honorari|speaker|consult|lunch|dinner/i.test(text)) return null;
+  const prev = await store.getRequest(key);
+  if (prev && prev.verdictKey === r.verdictKey && prev.total === r.total && (prev.counts?.block || 0) === r.counts.block) {
+    await store.recordRequest(key, r, prev.status === 'paid' ? 'paid' : ledgerStatusFor(r.verdictKey));
+    return r; // nothing new to say
+  }
+  await postReview(key, r);
+  await store.recordRequest(key, r, prev?.status === 'paid' && r.verdictKey !== 'block' ? 'paid' : ledgerStatusFor(r.verdictKey));
+  return r;
+}
+
 export async function autopilotHandler(event) {
   const issue = event?.issue;
   const key = issue?.key;
@@ -234,17 +254,7 @@ export async function autopilotHandler(event) {
   const stamp = issue?.fields?.updated || event?.timestamp || Date.now();
   if (!(await store.claim(`${key}:${stamp}`))) return;
   try {
-    const r = await service.checkIssue(key, { asApp: true });
-    const text = `${r.summary}`;
-    // Only requests that name a clinician or a sign-in sheet are payment requests.
-    if (!r.npi && !r.roster && !/\bNPI\b|attendees|honorari|speaker|consult|lunch|dinner/i.test(text)) return;
-    const prev = await store.getRequest(key);
-    if (event.eventType === 'avi:jira:updated:issue' && prev && prev.verdictKey === r.verdictKey && prev.total === r.total && (prev.counts?.block || 0) === r.counts.block) {
-      await store.recordRequest(key, r, prev.status === 'paid' ? 'paid' : ledgerStatusFor(r.verdictKey));
-      return; // nothing new to say
-    }
-    await postReview(key, r);
-    await store.recordRequest(key, r, prev?.status === 'paid' && r.verdictKey !== 'block' ? 'paid' : ledgerStatusFor(r.verdictKey));
+    await reviewIssue(key);
   } catch (e) {
     console.error(`Autopilot failed on ${key}:`, e.message);
   }

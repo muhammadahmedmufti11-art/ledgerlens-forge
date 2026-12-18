@@ -69,7 +69,7 @@ function Roster({ rows }) {
         key: `r${i}`,
         cells: [
           { key: 'who', content: <Stack space="space.0"><Text>{x.name}</Text><Text size="small" color="color.text.subtlest">{x.npi ? `NPI ${x.npi}` : 'No NPI'}{x.type ? ` · ${x.type}` : ''}</Text></Stack> },
-          { key: 'st', content: x.states?.length ? <TagGroup>{x.states.map((s) => <Tag key={s} text={s} />)}</TagGroup> : <Text color="color.text.subtlest">None</Text> },
+          { key: 'st', content: x.states?.length ? <TagGroup>{x.states.map((s) => <Tag key={s} text={s} />)}</TagGroup> : <Text color="color.text.subtlest">{x.npi ? "No state on file" : "Unknown"}</Text> },
           { key: 'share', content: usd(x.share) },
           { key: 'cms', content: <Text size="small">{x.federal}</Text> },
           { key: 'res', content: <Lozenge appearance={STATUS_LOOK[x.worst]}>{STATUS_WORD[x.worst]}</Lozenge> },

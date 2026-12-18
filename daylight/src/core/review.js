@@ -124,7 +124,7 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
   for (const p of people) {
     const mine = payments.filter((x) => x.npi === p.npi && (p.npi || x.person === p));
     const share = round(mine.reduce((a, x) => a + x.amount, 0));
-    const row = { name: p.label, npi: p.npi, role: p.role, type: p.hcp?.found ? p.hcp.coveredLabel || p.hcp.specialty : p.note || '', covered: p.covered, states: statesOf(p), share, federal: '', worst: 'pass', notes: [] };
+    const row = { name: p.label, npi: p.npi, role: p.role, type: p.hcp?.found ? p.hcp.coveredLabel || p.hcp.specialty : (p.note && p.note !== 'no NPI' ? p.note : ''), covered: p.covered, states: statesOf(p), share, federal: '', worst: 'pass', notes: [] };
     const area = p.role === 'main' ? null : `Attendee: ${p.label}`;
     const push = (areaName, status, text, extra = {}) => {
       if (area) {

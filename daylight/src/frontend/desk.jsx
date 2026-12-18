@@ -100,7 +100,7 @@ function Overview({ d }) {
         <Stat label="Requests stopped" value={String(t.blocked)} detail={`${t.review} need sign-off · ${t.clear} clear`} />
       </Inline>
       {top.length > 0 ? (
-        <HorizontalBarChart title="Largest totals by clinician this year (USD)" data={top} xAccessor="total" yAccessor="name" height={Math.max(180, top.length * 44)} />
+        <HorizontalBarChart title="Largest totals by clinician this year (USD)" data={top} xAccessor="name" yAccessor="total" height={Math.max(180, top.length * 44)} />
       ) : (
         <EmptyState header="No payments in the ledger yet" description="Requests recorded from the Sunshine check panel, or by Autopilot, appear here. Use the Setup tab to load the demo." />
       )}
@@ -317,7 +317,7 @@ function App() {
   return (
     <Stack space="space.200">
       <Inline space="space.150" alignBlock="center" spread="space-between">
-        <Heading size="large">Sunshine Desk · Program year {d.programYear}</Heading>
+        <Heading size="large">Program year {d.programYear}</Heading>
         <Lozenge appearance={info.autopilot ? 'success' : 'default'}>{info.autopilot ? 'Autopilot on' : 'Autopilot off'}</Lozenge>
       </Inline>
       <Tabs id="desk">

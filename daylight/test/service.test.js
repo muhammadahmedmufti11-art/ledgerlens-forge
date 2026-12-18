@@ -89,6 +89,14 @@ test('recording a request feeds the ledger, desk and export; re-checking does no
   assert.equal(d.totals.clear, 1);
   const x = await svc.exportYear(2026);
   assert.ok(x.rows >= 3, x.csv);
+  // A planned request counts in the ledger but stays out of the CMS file until it is paid.
+  const r4 = await svc.checkIssue('HCP-4');
+  await store.recordRequest('HCP-4', r4, 'planned');
+  const okafor = await svc.hcpLedger('1900000021', 2026);
+  assert.ok(okafor.total > 7000, 'planned consulting fee counts toward the year');
+  const x2 = await svc.exportYear(2026);
+  assert.equal(x2.rows, x.rows);
+  assert.ok(x2.plannedLeftOut >= 1);
   assert.match(x.csv, /Covered_Recipient_NPI/);
   assert.match(x.csv, /1900000054/);
 });

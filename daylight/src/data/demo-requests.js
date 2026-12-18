@@ -43,7 +43,7 @@ Lisa Park, PharmD
 export const DEMO_HISTORY = [
   { npi: '1900000047', daysAgo: 280, amount: 12.5, natureKey: 'food', context: 'Coffee and pastries, clinic visit' },
   { npi: '1900000047', daysAgo: 220, amount: 13, natureKey: 'food', context: 'Coffee, product detail' },
-  { npi: '1900000047', daysAgo: 120, amount: 100, natureKey: 'education', context: 'Anatomical model for patient education' },
+  { npi: '1900000047', daysAgo: 120, amount: 100, natureKey: 'education', context: 'Medical textbook, clinician reference' },
   { npi: '1900000021', daysAgo: 190, amount: 7000, natureKey: 'consulting', context: 'Advisory board, two days' },
   { npi: '1900000054', daysAgo: 150, amount: 45, natureKey: 'food', context: 'Working lunch, in office' },
 ];

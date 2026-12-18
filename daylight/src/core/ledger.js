@@ -6,7 +6,9 @@ import { thresholdsFor, programYearOf } from './thresholds.js';
 
 const GIFT_LIKE = new Set(['gift', 'food', 'entertainment']);
 const SERVICES = new Set(['consulting', 'speakerPromo', 'honoraria', 'speakerCme']);
-const COUNTED = new Set(['approved', 'paid', 'pending']);
+const COUNTED = new Set(['approved', 'paid', 'pending', 'planned']);
+// Items meant for patients are not transfers of value to the clinician (42 CFR 403.904(i)(3)).
+const EXCLUDED = new Set(['patientItem']);
 
 /**
  * @param {Array<{id:string,npi:string,date:string,amount:number,natureKey:string,status?:string}>} records
@@ -16,11 +18,12 @@ const COUNTED = new Set(['approved', 'paid', 'pending']);
 export function ledgerFor(records, npi, programYear) {
   const th = thresholdsFor(programYear);
   const rows = (records || []).filter(
-    (r) => String(r.npi) === String(npi) && programYearOf(r.date) === Number(programYear) && COUNTED.has(r.status || 'approved')
+    (r) => String(r.npi) === String(npi) && programYearOf(r.date) === Number(programYear) && COUNTED.has(r.status || 'approved') && !EXCLUDED.has(r.natureKey)
   );
   const sum = (f) => round(rows.filter(f).reduce((a, r) => a + (Number(r.amount) || 0), 0));
   const total = sum(() => true);
-  const aggregateReached = total >= th.aggregate;
+  // Small payments count once the year's total EXCEEDS the aggregate threshold (42 CFR 403.904(i)(1)).
+  const aggregateReached = total > th.aggregate;
   const withFlags = rows.map((r) => ({ ...r, reportable: Number(r.amount) >= th.small || aggregateReached, small: Number(r.amount) < th.small }));
   return {
     npi: String(npi),

@@ -22,15 +22,17 @@ const get = async (r) => {
 };
 
 export async function policyPageId() {
-  const labels = await get(route`/wiki/api/v2/labels?label-name=${policyLabel()}&limit=1`).catch(() => null);
-  const id = labels?.results?.[0]?.id;
-  if (id) {
-    const pages = await get(route`/wiki/api/v2/labels/${id}/pages?limit=5&sort=-modified-date`).catch(() => null);
+  // CQL first: it filters by label reliably. The v2 labels endpoint is only a fallback.
+  const cql = `type = page AND label = "${policyLabel()}" ORDER BY lastmodified DESC`;
+  const data = await get(route`/wiki/rest/api/search?cql=${cql}&limit=1`).catch(() => null);
+  if (data?.results?.[0]?.content?.id) return String(data.results[0].content.id);
+  const labels = await get(route`/wiki/api/v2/labels?label-name=${policyLabel()}&limit=25`).catch(() => null);
+  const label = (labels?.results || []).find((l) => l.name === policyLabel());
+  if (label?.id) {
+    const pages = await get(route`/wiki/api/v2/labels/${label.id}/pages?limit=5&sort=-modified-date`).catch(() => null);
     if (pages?.results?.length) return String(pages.results[0].id);
   }
-  const cql = `type = page AND label = "${policyLabel()}"`;
-  const data = await get(route`/wiki/rest/api/search?cql=${cql}&limit=1`).catch(() => null);
-  return data?.results?.[0]?.content?.id ? String(data.results[0].content.id) : null;
+  return null;
 }
 
 export async function loadPolicy({ fresh = false } = {}) {

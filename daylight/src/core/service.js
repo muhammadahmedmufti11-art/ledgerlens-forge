@@ -121,16 +121,19 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
 
   /** CMS Open Payments lines for the year: only payments that are reportable today. */
   async function exportYear(year = programYearOf(now())) {
-    const payments = (await store.listPayments()).filter((p) => programYearOf(p.date) === year && p.hcp?.coveredType);
+    // The CMS file holds only money already paid. Research payments go in a separate CMS file.
+    const all = (await store.listPayments()).filter((p) => programYearOf(p.date) === year && p.hcp?.coveredType && p.status === 'paid');
+    const payments = all;
+    const research = all.filter((p) => p.natureKey === 'research');
     const byNpi = new Map();
     for (const p of payments) (byNpi.get(p.npi) || byNpi.set(p.npi, []).get(p.npi)).push(p);
     const rows = [];
     for (const [npi, list] of byNpi) {
       const l = ledgerFor(list, npi, year);
-      for (const r of l.rows) rows.push({ ...list.find((x) => x.id === r.id), reportable: r.reportable });
+      for (const r of l.rows) if (r.natureKey !== 'research') rows.push({ ...list.find((x) => x.id === r.id), reportable: r.reportable });
     }
     const out = toOpenPaymentsRows(rows.sort((a, b) => String(a.date).localeCompare(String(b.date))));
-    return { programYear: year, rows: out.length, recipients: new Set(out.map((r) => r.Covered_Recipient_NPI)).size, total: Math.round(out.reduce((a, r) => a + Number(r.Total_Amount_of_Payment_USDollars), 0) * 100) / 100, csv: toCsv(out), due: cycleFor(year).submission.end };
+    return { programYear: year, rows: out.length, recipients: new Set(out.map((r) => r.Covered_Recipient_NPI)).size, total: Math.round(out.reduce((a, r) => a + Number(r.Total_Amount_of_Payment_USDollars), 0) * 100) / 100, csv: toCsv(out), due: cycleFor(year).submission.end, researchLeftOut: research.length, plannedLeftOut: (await store.listPayments()).filter((p) => programYearOf(p.date) === year && p.status === 'planned').length };
   }
 
   return { checkText, checkIssue, hcpLedger, desk, exportYear };

@@ -70,6 +70,8 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
 
   // ---------- Lines and payments per person ----------
   if (!lines.length) add('Classification', 'review', 'No payment amount was found in the request.');
+  for (const l of lines.filter((x) => x.natureKey === 'patientItem'))
+    add('Open Payments', 'info', `"${l.text}" is an item for patients, so it is not a payment to the clinician and is left out of the ledger.`, { citation: '42 CFR 403.904(i)(3)' });
   for (const l of lines) if (!l.natureKey) add('Classification', 'review', `Could not tell what "${l.text}" pays for. Pick a CMS nature of payment.`);
   if (lines.length)
     add('Classification', 'pass', `${lines.length} payment${lines.length > 1 ? 's' : ''}, $${$(total)} in total: ${lines.map((l) => `${shortNature(l.nature) || 'unclassified'} $${$(l.amount)}`).join('; ')}.`, { citation: 'CMS Natures of Payment' });

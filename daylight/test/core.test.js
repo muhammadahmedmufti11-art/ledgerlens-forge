@@ -59,7 +59,8 @@ test('classifies natures of payment', () => {
   assert.equal(k('flight to Boston'), 'travel');
   assert.equal(k('Celtics tickets'), 'entertainment');
   assert.equal(k('principal investigator site fee'), 'research');
-  assert.equal(k('anatomical model for patient education'), 'education');
+  assert.equal(k('anatomical model for patient education'), 'patientItem');
+  assert.equal(k('medical textbook'), 'education');
   assert.equal(k('loaner ultrasound evaluation unit for 6 months'), 'loan');
   assert.equal(classifyNature('$50 gift card').form, 'Cash or cash equivalent');
   assert.equal(classifyNature('lunch').form, 'In-kind items and services');
@@ -254,4 +255,22 @@ test('roster: with the three moved out of the meal, the dinner clears', () => {
   const r = run(fixed);
   assert.equal(r.roster.length, 5, summarize(r));
   assert.notEqual(r.verdict, VERDICT.BLOCK, summarize(r));
+});
+
+test('ledger: planned payments count, the aggregate must be exceeded, and patient items are left out', () => {
+  const th = thresholdsFor(2026);
+  const recs = [
+    { id: 'A', npi: '1900000047', date: '2026-03-02', amount: 12, natureKey: 'food', status: 'paid' },
+    { id: 'B', npi: '1900000047', date: '2026-04-02', amount: th.aggregate - 12, natureKey: 'education', status: 'planned' },
+    { id: 'C', npi: '1900000047', date: '2026-05-02', amount: 500, natureKey: 'patientItem', status: 'paid' },
+    { id: 'D', npi: '1900000047', date: '2026-05-03', amount: 9, natureKey: 'food', status: 'blocked' },
+  ];
+  const l = ledgerFor(recs, '1900000047', 2026);
+  assert.equal(l.total, th.aggregate);
+  assert.equal(l.aggregateReached, false, 'a total equal to the threshold does not exceed it');
+  assert.deepEqual(l.rows.map((r) => r.id), ['A', 'B']);
+  const more = ledgerFor([...recs, { id: 'E', npi: '1900000047', date: '2026-06-01', amount: 0.01, natureKey: 'food', status: 'planned' }], '1900000047', 2026);
+  assert.ok(more.aggregateReached);
+  assert.equal(classifyNature('Anatomical model for patient education').key, 'patientItem');
+  assert.equal(classifyNature('Medical textbook, clinician reference').key, 'education');
 });

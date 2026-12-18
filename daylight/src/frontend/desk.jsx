@@ -253,10 +253,10 @@ function Export({ d }) {
   return (
     <Stack space="space.200">
       <Text>
-        The general payments file for program year {d.programYear}, in CMS Open Payments column order. Only lines that are reportable today are included: payments of {usd(d.thresholds.small)} or more, and every payment to a clinician past {usd(d.thresholds.aggregate)} for the year.
+        A prep file of general payments for program year {d.programYear}, in CMS Open Payments field names. It holds only money already paid that is reportable: payments of {usd(d.thresholds.small)} or more, and every payment to a clinician whose year passes {usd(d.thresholds.aggregate)}. Planned payments wait until they are marked paid, and research payments belong in CMS's separate research file.
       </Text>
       <Inline>
-        <Button appearance="primary" onClick={make} isDisabled={busy}>{busy ? 'Building the file' : 'Build the Open Payments file'}</Button>
+        <Button appearance="primary" onClick={make} isDisabled={busy}>{busy ? 'Building the file' : 'Build the prep file'}</Button>
       </Inline>
       {x && !x.ok && <SectionMessage appearance="error"><Text>{x.error}</Text></SectionMessage>}
       {x?.ok && (
@@ -264,6 +264,11 @@ function Export({ d }) {
           <Text>
             <Strong>{x.rows} lines</Strong> for {x.recipients} clinicians, {usd(x.total)}. Submission window closes {day(x.due)}.
           </Text>
+          {(x.plannedLeftOut > 0 || x.researchLeftOut > 0) && (
+            <Text size="small">
+              Left out: {[x.plannedLeftOut ? `${x.plannedLeftOut} planned payment${x.plannedLeftOut === 1 ? '' : 's'} not yet paid` : '', x.researchLeftOut ? `${x.researchLeftOut} research payment${x.researchLeftOut === 1 ? '' : 's'} for the research file` : ''].filter(Boolean).join(', ')}.
+            </Text>
+          )}
           <CodeBlock language="text" text={x.csv} showLineNumbers={false} />
           <Text size="small" color="color.text.subtlest">Copy into a .csv file for the Open Payments system. Check recipient details against your master data before you submit.</Text>
         </Stack>
@@ -339,7 +344,7 @@ function App() {
           <Tab>Clinicians</Tab>
           <Tab>States</Tab>
           <Tab>Requests</Tab>
-          <Tab>Open Payments file</Tab>
+          <Tab>Open Payments prep</Tab>
           <Tab>Setup</Tab>
         </TabList>
         <TabPanel><Box xcss={pad}><Overview d={d} /></Box></TabPanel>

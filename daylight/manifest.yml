@@ -2,9 +2,10 @@ modules:
   rovo:agent:
     - key: daylight-agent
       name: Daylight Sunshine Act Guard
-      description: "Checks planned payments to doctors and other clinicians before they happen: the NPI
-        registry, each person's state law, your HCP policy, fair market value and the CMS Open Payments
-        thresholds, so nothing reaches the public database that should not have been paid."
+      description: "Checks planned payments to doctors and other clinicians before
+        they happen: the NPI registry, each person's state law, your HCP policy,
+        fair market value and the CMS Open Payments thresholds, so nothing
+        reaches the public database that should not have been paid."
       icon: resource:static;daylight.svg
       prompt: |
         You are Daylight, a pre-payment compliance guard for life sciences companies (drug and device makers).
@@ -38,7 +39,8 @@ modules:
         - Is this clinician close to the Open Payments threshold?
         - What does Vermont allow?
         - What will we report to CMS this year?
-      followUpPrompt: Suggest up to three short follow-up questions a compliance manager would ask next.
+      followUpPrompt: Suggest up to three short follow-up questions a compliance
+        manager would ask next.
       actions:
         - check-hcp-engagement
         - lookup-hcp
@@ -52,30 +54,34 @@ modules:
       name: Check HCP engagement
       function: checkHcpEngagement
       actionVerb: GET
-      description: "Checks a planned payment, meal, fee or gift to clinicians before it happens. Reads the
-        NPI registry, divides meals by everyone who ate, applies each person's state law, the company HCP
-        policy and fair market value rates, and the CMS Open Payments thresholds. Returns the verdict,
+      description: "Checks a planned payment, meal, fee or gift to clinicians before
+        it happens. Reads the NPI registry, divides meals by everyone who ate,
+        applies each person's state law, the company HCP policy and fair market
+        value rates, and the CMS Open Payments thresholds. Returns the verdict,
         cited findings and a per-person list."
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: false
-          description: "The request's Jira work item key, like HCP-4. Leave empty to use the work item being
-            viewed, or when giving the request text instead."
+          description: "The request's Jira work item key, like HCP-4. Leave empty to use
+            the work item being viewed, or when giving the request text
+            instead."
         request:
           title: Request text
           type: string
           required: false
-          description: "The plan in words when there is no work item, with clinician names, NPIs if known,
-            place, date and amounts. Example: dinner for Dr. Daniel Okafor NPI 1900000021 in Newark, $60 a head."
+          description: "The plan in words when there is no work item, with clinician
+            names, NPIs if known, place, date and amounts. Example: dinner for
+            Dr. Daniel Okafor NPI 1900000021 in Newark, $60 a head."
     - key: lookup-hcp
       name: Look up clinician
       function: lookupHcp
       actionVerb: GET
-      description: "Looks up a clinician in the national NPI registry by NPI, or by name and state. Returns
-        name, credential, specialty, practice state, license states and whether they are a covered recipient
-        under the Sunshine Act."
+      description: "Looks up a clinician in the national NPI registry by NPI, or by
+        name and state. Returns name, credential, specialty, practice state,
+        license states and whether they are a covered recipient under the
+        Sunshine Act."
       inputs:
         npi:
           title: NPI
@@ -101,9 +107,10 @@ modules:
       name: Clinician spend this year
       function: hcpSpendLedger
       actionVerb: GET
-      description: "Returns everything the company has paid or planned for one clinician in a program year,
-        which payments are reportable to CMS, how close they are to the aggregate threshold, and the state
-        laws that apply to them."
+      description: "Returns everything the company has paid or planned for one
+        clinician in a program year, which payments are reportable to CMS, how
+        close they are to the aggregate threshold, and the state laws that apply
+        to them."
       inputs:
         npi:
           title: NPI
@@ -119,9 +126,10 @@ modules:
       name: State gift and disclosure rules
       function: stateRules
       actionVerb: GET
-      description: "Returns the state law on gifts, meals and payments to clinicians for a US state (Vermont,
-        Minnesota, Massachusetts, New Jersey, Connecticut, Nevada, California), or the list of states with
-        rules beyond the federal Sunshine Act."
+      description: "Returns the state law on gifts, meals and payments to clinicians
+        for a US state (Vermont, Minnesota, Massachusetts, New Jersey,
+        Connecticut, Nevada, California), or the list of states with rules
+        beyond the federal Sunshine Act."
       inputs:
         state:
           title: State
@@ -132,8 +140,9 @@ modules:
       name: Open Payments preview
       function: openPaymentsExport
       actionVerb: GET
-      description: "Returns this program year's CMS Open Payments general payment lines from the ledger: row
-        count, recipients, total, the submission deadline and the first rows of the CSV."
+      description: "Returns this program year's CMS Open Payments general payment
+        lines from the ledger: row count, recipients, total, the submission
+        deadline and the first rows of the CSV."
       inputs:
         year:
           title: Program year
@@ -144,14 +153,16 @@ modules:
       name: Post Sunshine review
       function: postSunshineReview
       actionVerb: UPDATE
-      description: "Posts the review as a comment on the request work item and sets a daylight- verdict
-        label. Only use when the user explicitly asks to post the review."
+      description: "Posts the review as a comment on the request work item and sets a
+        daylight- verdict label. Only use when the user explicitly asks to post
+        the review."
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: false
-          description: "The request's work item key. Leave empty to use the one being viewed."
+          description: "The request's work item key. Leave empty to use the one being
+            viewed."
 
   rovo:mcp:
     - key: daylight-mcp
@@ -221,7 +232,8 @@ resources:
 app:
   rovo:
     tag: compliance
-    description: Checks planned payments to clinicians against the Sunshine Act, state law and your HCP policy
+    description: Checks planned payments to clinicians against the Sunshine Act,
+      state law and your HCP policy
     keywords:
       - sunshine-act
       - open-payments
@@ -233,7 +245,7 @@ app:
       required: false
   runtime:
     name: nodejs24.x
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/46c32de9-ae1e-408c-8e3a-0b1516fe6c64
 
 permissions:
   scopes:

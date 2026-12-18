@@ -38,6 +38,8 @@ export function commentAdf(result) {
       ],
     });
   }
+  if (result.verdictKey === 'block') content.push(p(t('This request cannot move on until the check passes. Edit it and Daylight checks it again.')));
+  if (result.verdictKey === 'review') content.push(p(t('Compliance signs off by adding the label '), t('compliance-approved', [{ type: 'code' }]), t('. Until then this request cannot move on.')));
   content.push(p(t('Checked against the federal Sunshine Act, state law and your HCP policy. A decision aid, not legal advice.', [{ type: 'em' }])));
   return { type: 'doc', version: 1, content };
 }

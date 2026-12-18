@@ -1,4 +1,4 @@
-// CMS Open Payments reporting thresholds (42 CFR 403.904(i)(1)), published each year by CMS.
+// CMS Open Payments reporting thresholds (42 CFR 403.904(h)(2)), published each year by CMS.
 // A payment below the small-payment threshold is excluded from reporting UNLESS the total paid
 // to that covered recipient in the program year reaches the aggregate threshold. When it does,
 // every small payment from that year becomes reportable, including ones made months earlier.

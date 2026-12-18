@@ -47,6 +47,7 @@ function compact(r) {
     findings: r.checks.filter((c) => c.status !== 'pass').map((c) => ({ status: c.status, area: c.area, text: c.text, source: c.citation || undefined, link: c.url || undefined })),
     perPerson: r.roster ? r.roster.map((x) => ({ name: x.name, npi: x.npi, states: x.states, share: x.share, cms: x.federal, result: x.worst })) : undefined,
     policySource: r.policySource,
+    paymentsReadBy: r.linesFrom === 'agent' ? 'the agent (structured lines), checked by the rules' : 'the rules (from the text)',
     demoClinicians: r.demoRegistry || undefined,
     note: 'Decision aid, not legal advice.',
   };
@@ -59,7 +60,16 @@ export async function checkHcpEngagement(payload) {
     const text = typeof payload?.request === 'string' ? payload.request.trim() : '';
     const key = issueKeyFrom(payload);
     if (!text && !key) return { ok: false, error: 'Give an issue key, or describe the planned payment with the clinician name and NPI.' };
-    const r = text ? await service.checkText(text) : await service.checkIssue(key);
+    let lines = null;
+    if (payload?.lines) {
+      try {
+        const v = typeof payload.lines === 'string' ? JSON.parse(payload.lines) : payload.lines;
+        lines = Array.isArray(v) ? v : Array.isArray(v?.lines) ? v.lines : null;
+      } catch {
+        lines = null; // fall back to reading the text
+      }
+    }
+    const r = text ? await service.checkText(text, { lines }) : await service.checkIssue(key);
     return { ok: true, summary: summarize(r), result: compact(r) };
   } catch (e) {
     return failure(e);
@@ -276,5 +286,35 @@ export async function autopilotHandler(event) {
     await reviewIssue(key);
   } catch (e) {
     console.error(`Autopilot failed on ${key}:`, e.message);
+  }
+}
+
+// ---------- Workflow validator ----------
+// Attached to the "book it" transitions of the request workflow (for example To Do -> In Progress
+// or -> Done). Blocked requests cannot move on; requests that need review move on only once
+// Compliance has signed off by adding the label "compliance-approved". This is what makes the
+// verdict a control, not just a label.
+export const APPROVED_LABEL = 'compliance-approved';
+
+export async function bookingValidator(args) {
+  try {
+    const key = args?.issue?.key;
+    if (!key) return { result: true };
+    const rec = await store.getRequest(key);
+    if (!rec) return { result: false, errorMessage: 'Daylight has not checked this request yet. Open the Sunshine check panel and press Check, then try again.' };
+    const total = typeof rec.total === 'number' ? ` ($${rec.total.toLocaleString('en-US')})` : '';
+    if (rec.verdictKey === 'block')
+      return { result: false, errorMessage: `Daylight has this request Blocked${total}. Change the request until the Sunshine check passes; its comment lists what to fix.` };
+    if (rec.verdictKey === 'review') {
+      const issue = await jira.asApp.getIssue(key);
+      const labels = issue?.fields?.labels || [];
+      if (!labels.includes(APPROVED_LABEL))
+        return { result: false, errorMessage: `Daylight says this request needs compliance review${total}. Compliance signs off by adding the label "${APPROVED_LABEL}".` };
+    }
+    return { result: true };
+  } catch (e) {
+    console.error(e);
+    // Fail closed: a compliance control that cannot check should not wave a payment through.
+    return { result: false, errorMessage: 'Daylight could not check this request just now. Try again in a minute.' };
   }
 }

@@ -20,14 +20,16 @@ export function findHcpName(text) {
   return m ? m[1].trim() : null;
 }
 
-export function findDate(text, fallbackYear) {
+export function findDate(text, fallbackYear, today = null) {
   const s = String(text || '');
   let m = s.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d{2}))?/i);
   if (m) {
-    const y = m[3] ? Number(m[3]) : fallbackYear;
-    const d = new Date(Date.UTC(y, MONTHS[m[1].toLowerCase().slice(0, 3)], Number(m[2])));
+    let y = m[3] ? Number(m[3]) : fallbackYear;
+    let d = new Date(Date.UTC(y, MONTHS[m[1].toLowerCase().slice(0, 3)], Number(m[2])));
+    // A plan with no year ("Mar 3") means the next Mar 3, not one already past.
+    if (!m[3] && today && d.getTime() < today.getTime() - 86400000) d = new Date(Date.UTC(y + 1, d.getUTCMonth(), d.getUTCDate()));
     return d.toISOString().slice(0, 10);
   }
   m = s.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
@@ -55,16 +57,19 @@ function classifyInContext(clause, whole) {
   const ctx = whole.toLowerCase();
   if (!c.key || c.key === 'honoraria') {
     let key = null;
-    if (/\b(accredited|cme|continuing (medical )?education)\b/.test(ctx) && /\b(speak|faculty|lectur|present)/.test(ctx)) key = 'speakerCme';
+    if (/\b(accredited|cme|continuing (medical )?education)\b/.test(ctx) && /\b(speak|faculty|lectur|present|talk)/.test(ctx)) key = 'speakerCme';
     else if (/\b(speaker program|speaker bureau|speaking engagement|dinner program|promotional (talk|program))\b/.test(ctx)) key = 'speakerPromo';
-    else if (/\b(advisory board|consult\w*|advisory panel)\b/.test(ctx)) key = 'consulting';
+    else if (/\b(advisory board|ad[- ]?boards?|consult\w*|advisory panel)\b/.test(ctx)) key = 'consulting';
     if (key) {
       const k = classifyNature(key === 'consulting' ? 'consulting fee' : key === 'speakerCme' ? 'accredited CME faculty' : 'speaker program fee');
       return { ...k, matched: c.matched || k.matched, inferredFromContext: true };
     }
     if (!c.key) {
       // Last try: the sentence the amount sits in.
-      const sentence = whole.split(/(?<=[.;!?])\s/).find((x) => x.includes(clause.slice(0, 20))) || '';
+      // Titles like "Dr." are masked so they do not end a sentence.
+      const masked = whole.replace(/\b(Dr|Mr|Mrs|Ms|St|Jr|Sr|Inc|No|vs)\./g, '$1\u2024');
+      const probe = clause.replace(/\b(Dr|Mr|Mrs|Ms|St|Jr|Sr|Inc|No|vs)\./g, '$1\u2024').slice(0, 20);
+      const sentence = (masked.split(/(?<=[.;!?])\s/).find((x) => x.includes(probe)) || '').replace(/\u2024/g, '.');
       if (sentence && sentence !== clause) return { ...classifyNature(sentence), inferredFromContext: true };
     }
   }
@@ -95,12 +100,26 @@ export function extractLines(text) {
     const lb = Math.max(left.lastIndexOf('. '), left.lastIndexOf('; '), left.lastIndexOf(', '), left.lastIndexOf(' + '), left.lastIndexOf(' plus '), left.lastIndexOf('\n'));
     const nextStart = i + 1 < hits.length ? hits[i + 1].index : s.length;
     const right = s.slice(end, nextStart);
-    const rbm = right.search(/[.;,+]\s|\s(?:plus|and)\s|$/);
-    const clause = (left.slice(lb >= 0 ? lb + 1 : 0) + h[0] + right.slice(0, rbm >= 0 ? rbm : right.length)).replace(/^[\s,.;+]+|[\s,.;+]+$/g, '').trim();
+    const rbm = right.search(/[.;,+]\s|(?:^|\s)(?:plus|and)\s|$/);
+    const clause = (left.slice(lb >= 0 ? lb + 1 : 0) + h[0] + right.slice(0, rbm >= 0 ? rbm : right.length)).replace(/^[\s,.;+]+|[\s,.;+]+$/g, '').replace(/^(?:and|plus)\s+/i, '').trim();
     prevEnd = end;
     const c = classifyInContext(clause.replace(/\u2024/g, '.'), s.replace(/\u2024/g, '.'));
-    const attendees = c.key === 'food' ? attendeesIn(clause) : null;
+    const sentenceOf = () => (s.split(/(?<=[.;!?])\s/).find((x) => x.includes(h[0])) || s);
+    let attendees = c.key === 'food' ? attendeesIn(clause) : null;
+    let rate = null;
+    // "$95 per person, 4 attendees": the amount is a rate, not the total.
+    if (/^\s*(?:\/\s*|per |a |each\b)\s*(?:person|head|attendee|guest|pp\b)|^\s*(?:pp|each)\b/i.test(right)) {
+      const n = attendeesIn(clause) ?? attendeesIn(sentenceOf());
+      if (n) { rate = { per: 'person', value: amount }; attendees = n; amount = Math.round(amount * n * 100) / 100; }
+    }
+    // "3 hrs @ $350/hr": hourly rate times hours.
+    let hoursHere = null;
+    if (/^\s*(?:\/\s*|per |an |a )\s*(?:hr|hour)s?\b/i.test(right)) {
+      hoursHere = hoursIn(clause.replace(/\$?\d[\d,.]*\s*(?:\/|per|an|a)\s*(?:hr|hour)s?\b/i, '')) ?? hoursIn(sentenceOf().replace(/\$?\d[\d,.]*\s*(?:\/|per|an|a)\s*(?:hr|hour)s?\b/i, ''));
+      if (hoursHere) { rate = { per: 'hour', value: amount }; amount = Math.round(amount * hoursHere * 100) / 100; }
+    }
     lines.push({
+      rate,
       amount,
       text: clause.replace(/\u2024/g, '.'),
       natureKey: c.key,
@@ -109,7 +128,7 @@ export function extractLines(text) {
       formKey: c.formKey,
       attendees,
       perPerson: attendees ? Math.round((amount / attendees) * 100) / 100 : amount,
-      hours: c.key && ['consulting', 'speakerPromo', 'speakerCme', 'honoraria'].includes(c.key) ? hoursIn(clause) ?? hoursIn(s) : null,
+      hours: hoursHere ?? (c.key && ['consulting', 'speakerPromo', 'speakerCme', 'honoraria'].includes(c.key) ? hoursIn(clause) ?? hoursIn(s) : null),
     });
   }
   return lines;
@@ -144,25 +163,63 @@ export function extractRoster(text) {
 }
 
 /** The whole request: who, when, what, and the context flags that state laws care about. */
-export function extractEngagement(text, { today = new Date() } = {}) {
+/**
+ * Payment lines handed over already structured (Rovo's model reads the request and fills them in).
+ * Each: {what, amount, hours?, attendees?, perPerson?}. The rules still decide the nature of payment.
+ */
+export function structuredLines(list, wholeText = '') {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  for (const x of list.slice(0, 20)) {
+    const what = String(x?.what || x?.description || '').slice(0, 300).trim();
+    const attendees = Number(x?.attendees) > 0 ? Math.round(Number(x.attendees)) : null;
+    const hours = Number(x?.hours) > 0 ? Number(x.hours) : null;
+    let amount = Number(x?.amount);
+    if (!(amount > 0) && Number(x?.perPerson) > 0 && attendees) amount = Number(x.perPerson) * attendees;
+    if (!(amount > 0) || !what) continue;
+    amount = Math.round(amount * 100) / 100;
+    const c = classifyInContext(what, wholeText || what);
+    const att = c.key === 'food' ? attendees ?? attendeesIn(what) : null;
+    out.push({
+      amount,
+      text: what,
+      natureKey: c.key,
+      nature: c.nature,
+      form: c.form,
+      formKey: c.formKey,
+      attendees: att,
+      perPerson: att ? Math.round((amount / att) * 100) / 100 : amount,
+      hours: c.key && ['consulting', 'speakerPromo', 'speakerCme', 'honoraria'].includes(c.key) ? hours ?? hoursIn(what) : null,
+      structured: true,
+    });
+  }
+  return out.length ? out : null;
+}
+
+export function extractEngagement(text, { today = new Date(), lines: given = null } = {}) {
   const full = String(text || '');
   const cut = full.search(/\b(?:attendees|attendee list|sign[- ]in sheet|roster|who attended)\s*[:\-]/i);
   const s = cut >= 0 ? full.slice(0, cut) : full;
   const roster = extractRoster(full);
-  const year = (today instanceof Date ? today : new Date(today)).getUTCFullYear();
+  const todayD = today instanceof Date ? today : new Date(today);
+  const year = todayD.getUTCFullYear();
+  const fromModel = structuredLines(given, s);
   const lower = s.toLowerCase();
   return {
     rawText: full,
     roster,
     npi: findNpi(s),
     hcpName: findHcpName(s),
-    date: findDate(s, year),
-    lines: extractLines(s),
+    date: findDate(s, year, todayD),
+    lines: fromModel || extractLines(s),
+    linesFrom: fromModel ? 'agent' : 'text',
     productType: /\b(device|implant|catheter|stent|diagnostic kit)\b/i.test(s) ? 'device' : /\bbiologic/i.test(s) ? 'biologic' : null,
     flags: {
       alcohol: /\b(wine|beer|cocktails?|alcohol|open bar|bar tab|spirits|champagne)\b/i.test(s),
       presentation: /\b(presentation|in-service|inservice|detail(ing)?|slide deck|lunch and learn|speaker program|educational talk|product talk)\b/i.test(s),
-      educationEvent: /\b(accredited|cme|continuing medical education|ce credit)\b/i.test(s),
+      educationEvent:
+        /\b(accredited|cme|continuing medical education|ce credit)\b/i.test(s) &&
+        /\b(paid|funded|routed|grant(ed)?)\b[^.]{0,40}\b(through|via|to|by)\s+(the\s+)?(accredited\s+)?(organi[sz]er|provider|sponsor|cme provider)|\b(cme|education(al)?|ime)\s+grant\b|independent medical education/i.test(s),
       writtenAgreement: /\b(agreement|contract)\b.{0,30}\b(signed|attached|executed|on file)\b|\b(signed|executed)\b.{0,20}\b(agreement|contract)\b/i.test(s),
       needsAssessment: /\bneeds assessment\b/i.test(s),
       spouse: /\b(spouse|wife|husband|guest of|plus one|plus-one)\b/i.test(lower),

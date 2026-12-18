@@ -71,7 +71,7 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
   // ---------- Lines and payments per person ----------
   if (!lines.length) add('Classification', 'review', 'No payment amount was found in the request.');
   for (const l of lines.filter((x) => x.natureKey === 'patientItem'))
-    add('Open Payments', 'info', `"${l.text}" is an item for patients, so it is not a payment to the clinician and is left out of the ledger.`, { citation: '42 CFR 403.904(i)(3)' });
+    add('Open Payments', 'info', `"${l.text}" is an item for patients, so it is not a payment to the clinician and is left out of the ledger.`, { citation: '42 CFR 403.904(h)(4)' });
   for (const l of lines) if (!l.natureKey) add('Classification', 'review', `Could not tell what "${l.text}" pays for. Pick a CMS nature of payment.`);
   if (lines.length)
     add('Classification', 'pass', `${lines.length} payment${lines.length > 1 ? 's' : ''}, $${$(total)} in total: ${lines.map((l) => `${shortNature(l.nature) || 'unclassified'} $${$(l.amount)}`).join('; ')}.`, { citation: 'CMS Natures of Payment' });
@@ -105,7 +105,7 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
     const lim = policy ? mealLimitFor(policy, allText) : null;
     if (lim && l.perPerson > lim.perPerson) add('Meals', 'block', `The meal is $${$(l.perPerson)} a person ($${$(l.amount)} for ${l.attendees}), over the $${$(lim.perPerson)} limit for ${lim.setting.toLowerCase()}. Bring it under the limit before booking.`, { ...cite(lim), citation: `${cite(lim).citation}; ${OIG}` });
     else if (lim) add('Meals', 'pass', `$${$(l.perPerson)} a person ($${$(l.amount)} for ${l.attendees}) is within the $${$(lim.perPerson)} limit for ${lim.setting.toLowerCase()}.`, cite(lim));
-    if (!l.attendees || (l.attendees === 1 && !e.roster)) add('Meals', 'review', 'Add the sign-in sheet. CMS divides the cost by everyone who ate and reports a share for each covered clinician among them.', { citation: 'CMS Open Payments FAQ on meals' });
+    if (!l.attendees || (l.attendees === 1 && !e.roster)) add('Meals', 'review', 'Add the sign-in sheet. CMS divides the cost by everyone who ate and reports a share for each covered clinician among them.', { citation: '42 CFR 403.904(g)(1)' });
   }
   if (flags.spouse) add('Meals', 'block', 'Spouses and guests may not be paid for.', { citation: 'PhRMA Code (2022); 105 CMR 970.006' });
   if (flags.alcohol && policy?.alcoholBanned && lines.some((l) => ['food', 'speakerPromo'].includes(l.natureKey)))
@@ -166,6 +166,8 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
           natureKey: x.natureKey,
           amount: x.amount,
           perPersonMeal: x.amount,
+          text: x.text || allText,
+          covered: p.covered === true,
           productType,
           educationEvent: flags.educationEvent,
           presentation: flags.presentation,
@@ -194,8 +196,8 @@ export function evaluateEngagement({ engagement, hcp, registry = {}, records = [
       if (impact.crossesAggregate && impact.flips.length) {
         const sum = impact.flips.reduce((a, r) => a + Number(r.amount), 0);
         const text = `This takes ${p.label}'s ${year} total to $${$(impact.after.total)}, past the $${$(th.aggregate)} aggregate threshold. ${impact.flips.length} earlier small payment${impact.flips.length === 1 ? '' : 's'} ($${$(sum)}) ${impact.flips.length === 1 ? 'is' : 'are'} now reportable too: ${impact.flips.map((r) => r.id).join(', ')}.`;
-        add('Open Payments', 'review', text, { citation: '42 CFR 403.904(i)(1)', flips: impact.flips.map((r) => r.id), who: validNpi });
-        row.notes.push({ status: 'review', text, citation: '42 CFR 403.904(i)(1)' });
+        add('Open Payments', 'review', text, { citation: '42 CFR 403.904(h)(2)', flips: impact.flips.map((r) => r.id), who: validNpi });
+        row.notes.push({ status: 'review', text, citation: '42 CFR 403.904(h)(2)' });
         row.federal += ` (+$${$(sum)} earlier)`;
         if (RANK.review > RANK[row.worst]) row.worst = 'review';
       }

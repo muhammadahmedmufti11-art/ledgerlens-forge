@@ -131,11 +131,19 @@ test('state rules', () => {
   const mn = checkStateRules({ states: ['MN'], natureKey: 'food', amount: 21, ytd: { gifts: 35 } });
   assert.equal(mn[0].severity, 'block');
   assert.ok(!checkStateRules({ states: ['MN'], natureKey: 'food', amount: 21, productType: 'device', ytd: { gifts: 35 } }).some((f) => f.severity === 'block'));
-  const nj = checkStateRules({ states: ['NJ'], natureKey: 'food', amount: 40, perPersonMeal: 40 });
+  const nj = checkStateRules({ states: ['NJ'], natureKey: 'food', amount: 25, perPersonMeal: 25, text: 'Lunch $150 for 6' });
   assert.equal(nj[0].severity, 'block');
+  assert.match(nj[0].text, /lunch to \$19/);
+  const njDinner = checkStateRules({ states: ['NJ'], natureKey: 'food', amount: 35, perPersonMeal: 35, text: 'Dinner $350 for 10' });
+  assert.ok(!njDinner.some((f) => f.severity === 'block'));
+  assert.ok(checkStateRules({ states: ['NJ'], natureKey: 'food', amount: 45, perPersonMeal: 45, text: 'dinner' }).some((f) => /dinner to \$40/.test(f.text)));
+  const maCovered = checkStateRules({ states: ['MA'], natureKey: 'consulting', amount: 2000, covered: true, writtenAgreement: true });
+  assert.ok(maCovered.some((f) => /970\.009\(6\)/.test(f.citation)) && !maCovered.some((f) => /Reportable to Massachusetts/.test(f.text)));
+  const maNotCovered = checkStateRules({ states: ['MA'], natureKey: 'consulting', amount: 2000, covered: false, writtenAgreement: true });
+  assert.ok(maNotCovered.some((f) => /Reportable to Massachusetts/.test(f.text)));
   const njCap = checkStateRules({ states: ['NJ'], natureKey: 'consulting', amount: 3000, ytd: { services: 8000 } });
   assert.equal(njCap[0].severity, 'block');
-  const njOv = checkStateRules({ states: ['NJ'], natureKey: 'food', amount: 15.5, perPersonMeal: 15.5 }, { NJ: { mealPerPersonCap: 16 } });
+  const njOv = checkStateRules({ states: ['NJ'], natureKey: 'food', amount: 15.5, perPersonMeal: 15.5, text: 'lunch' }, { NJ: { mealCaps: { breakfastLunch: 16 } } });
   assert.ok(!njOv.some((f) => f.severity === 'block'));
   const ma = checkStateRules({ states: ['MA'], natureKey: 'entertainment', amount: 300 });
   assert.equal(ma[0].severity, 'block');
@@ -273,4 +281,27 @@ test('ledger: planned payments count, the aggregate must be exceeded, and patien
   assert.ok(more.aggregateReached);
   assert.equal(classifyNature('Anatomical model for patient education').key, 'patientItem');
   assert.equal(classifyNature('Medical textbook, clinician reference').key, 'education');
+});
+
+test('parser: rates, ad boards, travel, yearless dates and agent lines', async () => {
+  const { extractEngagement } = await import('../src/core/extract.js');
+  const today = new Date('2026-12-18T12:00:00Z');
+  const a = extractEngagement('Ad board for Dr. Raman NPI 1900000039 on Mar 3: 3 hrs @ $350/hr. Signed contract attached.', { today });
+  assert.equal(a.date, '2027-03-03');
+  assert.equal(a.lines[0].amount, 1050);
+  assert.equal(a.lines[0].natureKey, 'consulting');
+  const b = extractEngagement('Dinner for Dr. Raman NPI 1900000039 in Burlington, VT on Jan 9, $95 per person, 4 attendees.', { today });
+  assert.equal(b.lines[0].amount, 380);
+  assert.equal(b.lines[0].natureKey, 'food');
+  const c = extractEngagement('Flight $460 and hotel $300 for Dr. Okafor NPI 1900000021 to attend advisory board on Feb 2 2027.', { today });
+  assert.deepEqual(c.lines.map((l) => l.natureKey), ['travel', 'travel']);
+  assert.equal(c.lines[0].text, 'Flight $460');
+  assert.equal(c.lines[0].form, 'In-kind items and services');
+  const d = extractEngagement('Accredited CME dinner talk on Jan 20. Dinner $400 for 10.', { today });
+  assert.equal(d.flags.educationEvent, false); // a keyword alone does not lift state meal rules
+  const e = extractEngagement('Lunch for Dr X', { today, lines: [{ what: 'lunch and learn in office', amount: 180, attendees: 6 }, { what: 'speaker fee', amount: 1000, hours: 2 }] });
+  assert.equal(e.linesFrom, 'agent');
+  assert.equal(e.lines[0].natureKey, 'food');
+  assert.equal(e.lines[0].perPerson, 30);
+  assert.equal(e.lines[1].hours, 2);
 });

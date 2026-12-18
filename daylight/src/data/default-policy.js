@@ -35,7 +35,7 @@ export const DEFAULT_POLICY_PAGES = [
 <h2>Annual limit per HCP</h2>
 <p>No HCP may receive more than $25,000 per calendar year in total from Northbridge, excluding research payments. Any single payment over $5,000 needs Compliance approval.</p>
 <h2>State limits</h2>
-<p>State override: NJ meal limit $15.00. New Jersey adjusts its modest meal value; Compliance updates this line when the state publishes a new figure. Daylight reads it from here.</p>
+<p>State override: NJ lunch limit $19, dinner limit $40. New Jersey sets its modest meal values each year; Compliance updates this line when the state publishes new figures. Daylight reads it from here.</p>
 <h2>Documentation</h2>
 <p>Consulting, advisory boards and speaking need a signed written agreement and a needs assessment before the engagement. Attach both to the request.</p>
 `,

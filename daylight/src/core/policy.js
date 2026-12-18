@@ -92,8 +92,21 @@ export function parseHcpPolicy(page) {
     if (/entertainment[^.]*never allowed/i.test(text)) policy.entertainmentBanned = { heading: s.heading, url: link(s.heading) };
     if (/need a signed written agreement/i.test(text)) policy.needsAgreement = { heading: s.heading, url: link(s.heading) };
     // Optional state overrides written as "State override: NJ meal limit $15.50".
-    for (const o of text.matchAll(/state override:\s*([A-Z]{2})\s+meal limit\s+\$?(\d+(?:\.\d+)?)/gi))
-      policy.stateOverrides[o[1].toUpperCase()] = { ...(policy.stateOverrides[o[1].toUpperCase()] || {}), mealPerPersonCap: Number(o[2]) };
+    // Optional state overrides: "State override: NJ lunch limit $19, dinner limit $40" (or "meal limit $X" for both).
+    for (const o of text.matchAll(/state override:\s*([A-Z]{2})\b([^.<\n]*)/gi)) {
+      const st = o[1].toUpperCase();
+      const body = o[2];
+      const prev = policy.stateOverrides[st] || {};
+      const caps = { ...(prev.mealCaps || {}) };
+      const num = (re) => { const x = body.match(re); return x ? Number(x[1]) : null; };
+      const both = num(/meal limit\s+\$?(\d+(?:\.\d+)?)/i);
+      const lunch = num(/(?:breakfast(?: and|\/| or)? )?lunch limit\s+\$?(\d+(?:\.\d+)?)/i);
+      const dinner = num(/dinner limit\s+\$?(\d+(?:\.\d+)?)/i);
+      if (both != null) { caps.breakfastLunch = both; caps.dinner = both; }
+      if (lunch != null) caps.breakfastLunch = lunch;
+      if (dinner != null) caps.dinner = dinner;
+      if (Object.keys(caps).length) policy.stateOverrides[st] = { ...prev, mealCaps: caps };
+    }
     if ((m = text.match(/Products?:\s*([a-z ,]+)/i))) {
       const p = m[1].toLowerCase();
       policy.productType = /device/.test(p) ? 'device' : /biolog/.test(p) ? 'biologic' : 'drug';

@@ -8,9 +8,9 @@ import { toOpenPaymentsRows, toCsv } from './export.js';
 import { STATE_RULES } from './statelaw.js';
 
 export function createService({ jira, nppes, loadPolicy, store, now = () => new Date() }) {
-  async function checkText(text, { key = null } = {}) {
+  async function checkText(text, { key = null, lines = null } = {}) {
     const today = now();
-    const engagement = extractEngagement(text, { today });
+    const engagement = extractEngagement(text, { today, lines });
     const npis = [engagement.npi, ...(engagement.roster || []).map((r) => r.npi)].filter(Boolean);
     const [registry, policyInfo, ledger] = await Promise.all([nppes.lookupMany(npis), loadPolicy(), store.listPayments()]);
     // A request's own earlier payments are replaced, not added to, when it is checked again.
@@ -24,7 +24,7 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
       today,
       requestKey: key,
     });
-    return { ...result, policySource: policyInfo.source, policyNote: policyInfo.note || null, policyUrl: policyInfo.policy?.url || '', demoRegistry: Object.values(registry).some((h) => h?.demo) };
+    return { ...result, linesFrom: engagement.linesFrom, policySource: policyInfo.source, policyNote: policyInfo.note || null, policyUrl: policyInfo.policy?.url || '', demoRegistry: Object.values(registry).some((h) => h?.demo) };
   }
 
   async function checkIssue(issueKey, { asApp = false } = {}) {

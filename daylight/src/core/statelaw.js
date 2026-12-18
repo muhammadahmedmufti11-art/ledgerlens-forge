@@ -39,14 +39,17 @@ export const STATE_RULES = {
     disclosureThreshold: 50,
     disclosure: { to: 'Massachusetts Department of Public Health', due: '07-01', note: 'each payment of $50 or more' },
     offsiteMealQuarterlyReport: true,
+    federalDisclosureExempt: '105 CMR 970.009(6)',
   },
   NJ: {
     name: 'New Jersey',
-    citation: 'N.J.A.C. 13:45J-1.4 and 1.6',
+    citation: 'N.J.A.C. 13:45J-1.2, 1.4 and 1.6',
     basis: 'license',
     appliesTo: ['drug'],
     summary: 'Meals to prescribers must be modest (the state sets the per-meal value and adjusts it). A prescriber may take at most $10,000 a year in total, from all drug makers together, for promotional speaking, advisory boards and consulting; research, royalties and speaking at education events are outside that cap.',
-    mealPerPersonCap: 15,
+    // Modest meal values under N.J.A.C. 13:45J-1.2, set each year by the Division of Consumer
+    // Affairs. Latest published notice: 2024, $19 breakfast or lunch, $40 dinner (56 N.J.R. 521(b)).
+    mealCaps: { breakfastLunch: 19, dinner: 40, asOf: 'the 2024 notice' },
     mealCapIndexed: true,
     servicesAnnualCap: 10000,
     servicesCapNatures: ['speakerPromo', 'consulting', 'honoraria'],
@@ -106,7 +109,7 @@ const SEVERITY = { block: 3, review: 2, info: 1 };
  * @param {boolean} [ctx.alcohol]
  * @param {boolean} [ctx.writtenAgreement]
  * @param {object} [ctx.ytd] this company's year-to-date totals for this clinician: {gifts, services}
- * @param {object} [overrides] per-state values from the Confluence policy page, e.g. {NJ:{mealPerPersonCap:15.2}}
+ * @param {object} [overrides] per-state values from the Confluence policy page, e.g. {NJ:{mealCaps:{breakfastLunch:19,dinner:40}}}
  */
 export function checkStateRules(ctx, overrides = {}) {
   const findings = [];
@@ -124,7 +127,8 @@ export function checkStateRules(ctx, overrides = {}) {
   for (const st of states) {
     const base = STATE_RULES[st];
     if (!base) continue;
-    const r = { ...base, ...(overrides[st] || {}) };
+    const ov = overrides[st] || {};
+    const r = { ...base, ...ov, mealCaps: base.mealCaps || ov.mealCaps ? { ...(base.mealCaps || {}), ...(ov.mealCaps || {}) } : undefined, overridden: !!ov.mealCaps || ov.mealPerPersonCap != null };
     if (!r.appliesTo.includes(product)) continue;
     const inScope = r.basis === 'practice' ? practiceStates.includes(st) : r.basis === 'license' ? licenseStates.includes(st) : true;
     if (!inScope) continue;
@@ -141,9 +145,14 @@ export function checkStateRules(ctx, overrides = {}) {
     }
     if (r.mealNeedsPresentation && isMeal && !ctx.presentation) add(st, 'block', `${r.name} allows a meal only with an informational presentation. None is recorded.`, r);
     if (r.offsiteMealQuarterlyReport && isMeal && ctx.offsite) add(st, 'info', `${r.name} needs this meal outside the office in the quarterly report: place, products, total and amount per person.`, r);
-    if (r.mealPerPersonCap && isMeal) {
+    if ((r.mealCaps || r.mealPerPersonCap) && isMeal) {
       const per = Number(ctx.perPersonMeal ?? ctx.amount) || 0;
-      if (per > r.mealPerPersonCap) add(st, 'block', `${r.name} limits a modest meal to $${fmt(r.mealPerPersonCap)} a person${r.mealCapIndexed ? ' (the state adjusts this figure; confirm the current one)' : ''}. This one is $${fmt(per)} a person.`, r);
+      const kind = mealKind(ctx.text);
+      const caps = r.mealCaps || {};
+      const cap = kind === 'dinner' ? caps.dinner ?? r.mealPerPersonCap : caps.breakfastLunch ?? r.mealPerPersonCap;
+      const label = kind === 'dinner' ? 'dinner' : kind === 'breakfast' || kind === 'lunch' ? kind : 'meal (lunch value used; say if it is dinner)';
+      const source = caps.asOf && !r.overridden ? `, from ${caps.asOf}; Compliance can set this year's figure on the policy page` : r.overridden ? ', as set on your policy page' : '';
+      if (cap && per > cap) add(st, 'block', `${r.name} limits a modest ${label} to $${fmt(cap)} a person${source}. This one is $${fmt(per)} a person.`, r);
     }
     if (r.giftAnnualCap && isGiftLike && (r.giftCountsMeals || !isMeal)) {
       const after = (Number(ctx.ytd?.gifts) || 0) + (Number(ctx.amount) || 0);
@@ -157,8 +166,10 @@ export function checkStateRules(ctx, overrides = {}) {
     }
     if (r.serviceNeedsWrittenAgreement && ['consulting', 'speakerPromo', 'speakerCme', 'honoraria'].includes(nk) && !ctx.writtenAgreement)
       add(st, 'review', `${r.name} needs a written agreement for paid services. None is linked.`, r);
-    if (r.disclosureThreshold && (Number(ctx.amount) || 0) >= r.disclosureThreshold)
-      add(st, 'info', `Reportable to ${r.disclosure.to} (${r.disclosure.note}).`, r);
+    if (r.disclosureThreshold && (Number(ctx.amount) || 0) >= r.disclosureThreshold) {
+      if (r.federalDisclosureExempt && ctx.covered) add(st, 'info', `${r.name} does not need this disclosed again: it goes to CMS, and the state gets CMS's data.`, { ...r, citation: r.federalDisclosureExempt });
+      else add(st, 'info', `Reportable to ${r.disclosure.to} (${r.disclosure.note}).`, r);
+    }
     else if (r.disclosure && !r.disclosureThreshold && !findings.some((f) => f.state === st && f.severity === 'block'))
       add(st, 'info', `Include in the yearly report to ${r.disclosure.to}.`, r);
   }
@@ -174,6 +185,14 @@ export function checkStateRules(ctx, overrides = {}) {
 
   findings.sort((a, b2) => SEVERITY[b2.severity] - SEVERITY[a.severity]);
   return findings;
+}
+
+function mealKind(text) {
+  const t = String(text || '').toLowerCase();
+  if (/\b(dinner|supper|evening)\b/.test(t)) return 'dinner';
+  if (/\bbreakfast\b/.test(t)) return 'breakfast';
+  if (/\b(lunch|luncheon|lunch and learn)\b/.test(t)) return 'lunch';
+  return '';
 }
 
 function fmt(n) {

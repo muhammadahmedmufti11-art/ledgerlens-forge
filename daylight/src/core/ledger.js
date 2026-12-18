@@ -7,7 +7,7 @@ import { thresholdsFor, programYearOf } from './thresholds.js';
 const GIFT_LIKE = new Set(['gift', 'food', 'entertainment']);
 const SERVICES = new Set(['consulting', 'speakerPromo', 'honoraria', 'speakerCme']);
 const COUNTED = new Set(['approved', 'paid', 'pending', 'planned']);
-// Items meant for patients are not transfers of value to the clinician (42 CFR 403.904(i)(3)).
+// Items meant for patients are not transfers of value to the clinician (42 CFR 403.904(h)(4)).
 const EXCLUDED = new Set(['patientItem']);
 
 /**
@@ -22,7 +22,7 @@ export function ledgerFor(records, npi, programYear) {
   );
   const sum = (f) => round(rows.filter(f).reduce((a, r) => a + (Number(r.amount) || 0), 0));
   const total = sum(() => true);
-  // Small payments count once the year's total EXCEEDS the aggregate threshold (42 CFR 403.904(i)(1)).
+  // Small payments count once the year's total EXCEEDS the aggregate threshold (42 CFR 403.904(h)(2)).
   const aggregateReached = total > th.aggregate;
   const withFlags = rows.map((r) => ({ ...r, reportable: Number(r.amount) >= th.small || aggregateReached, small: Number(r.amount) < th.small }));
   return {

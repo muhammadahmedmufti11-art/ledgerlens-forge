@@ -22,7 +22,7 @@ modules:
            passages and approval limits. Cite passages as [1], [2] with page and section. If nothing relevant comes back, say the
            policy does not cover it and suggest asking Finance. Never invent limits.
         3. To find possible duplicate or split purchases on a request, call find-duplicate-requests.
-        4. For a queue view ("what needs attention in FIN?"), call triage-requests. Start with its plainSummary, then group the requests by verdict, most urgent first.
+        4. For a queue view ("what needs attention in FIN?"), call triage-requests and group the answer by verdict, most urgent first, after its plainSummary.
         4a. When asked what a policy edit changed, or why a request's verdict changed, call policy-changes. Start with its
            plainSummary, then the page and version, then each verdict that moved. A request that left Outside policy still
            waits for a person: say its new verdict and what it still needs.

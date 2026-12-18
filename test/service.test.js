@@ -53,6 +53,11 @@ test('triage puts outside-policy requests first', async () => {
   assert.equal(t.count, DEMO_REQUESTS.length);
   assert.equal(t.requests[0].verdict, 'Outside policy');
   assert.equal(t.requests.at(-1).verdict, 'Ready for approval');
+  const readyRows = t.requests.filter((r) => r.verdict === 'Ready for approval').length;
+  assert.equal(t.ready, readyRows);
+  assert.equal(t.needAttention, t.count - readyRows);
+  assert.match(t.plainSummary, new RegExp(`${t.needAttention} needs? attention`));
+  assert.equal(t.requests[0].isReady, undefined);
 });
 
 test('policy search answers with citations and limits', async () => {

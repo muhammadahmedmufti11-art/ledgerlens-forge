@@ -203,11 +203,15 @@ export function createService(deps) {
         nextStep: r.nextStep,
         problems: problemsOf(r.checks),
         order: VERDICT_ORDER[r.verdict],
+        isReady: r.verdict === VERDICT.READY,
       };
     });
     rows.sort((a, b) => a.order - b.order);
-    for (const row of rows) delete row.order;
-    return { projectKey, count: rows.length, policySource: policy.source, policyNote: policy.note || null, requests: rows };
+    const ready = rows.filter((row) => row.isReady).length;
+    const needAttention = rows.length - ready;
+    for (const row of rows) { delete row.order; delete row.isReady; }
+    const plainSummary = `${rows.length} open request${rows.length === 1 ? '' : 's'} in ${projectKey}: ${needAttention} need${needAttention === 1 ? 's' : ''} attention, ${ready} ${ready === 1 ? 'is' : 'are'} ready for the approver.`;
+    return { projectKey, count: rows.length, needAttention, ready, plainSummary, policySource: policy.source, policyNote: policy.note || null, requests: rows };
   }
 
   /** The approver roles the policy names, for mapping roles to people on Spend Control. */

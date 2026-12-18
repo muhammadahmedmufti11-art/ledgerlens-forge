@@ -80,6 +80,8 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
         pctOfAggregate: Math.min(100, Math.round((l.total / th.aggregate) * 100)),
         unreported: l.rows.filter((r) => !r.reportable).length,
         count: l.count,
+        gifts: l.gifts,
+        servicesPromo: l.servicesPromo,
       };
     }).sort((a, b) => b.total - a.total);
     const reportableRows = hcps.reduce((a, h) => a + h.reportable, 0);
@@ -103,7 +105,16 @@ export function createService({ jira, nppes, loadPolicy, store, now = () => new 
         clear: reqs.filter((r) => r.verdictKey === 'clear').length,
       },
       hcps,
-      states: Object.entries(stateCounts).map(([s, n]) => ({ state: s, name: STATE_RULES[s].name, hcps: n, summary: STATE_RULES[s].summary, citation: STATE_RULES[s].citation })).sort((a, b) => b.hcps - a.hcps),
+      states: Object.entries(stateCounts).map(([s, n]) => {
+        const r = STATE_RULES[s];
+        const who = hcps.filter((h) => h.states.includes(s)).map((h) => {
+          if (r.servicesAnnualCap) return { name: h.name, used: h.servicesPromo, cap: r.servicesAnnualCap, label: 'speaking, advisory and consulting pay (your company only)' };
+          if (r.giftAnnualCap) return { name: h.name, used: h.gifts, cap: r.giftAnnualCap, label: 'gifts and meals' };
+          if (r.mealBan) return { name: h.name, used: null, cap: null, label: 'no meals outside accredited education events' };
+          return { name: h.name, used: null, cap: null, label: '' };
+        });
+        return { state: s, name: r.name, hcps: n, summary: r.summary, citation: r.citation, who };
+      }).sort((a, b) => b.hcps - a.hcps),
       requests: reqs.slice(0, 50),
     };
   }

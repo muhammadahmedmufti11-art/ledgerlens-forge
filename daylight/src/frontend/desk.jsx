@@ -11,9 +11,11 @@ import ForgeReconciler, {
   Heading,
   HorizontalBarChart,
   Inline,
+  Link,
   Lozenge,
   Modal,
   ModalBody,
+  ModalFooter,
   ModalHeader,
   ModalTitle,
   ModalTransition,
@@ -126,7 +128,7 @@ function ClinicianModal({ npi, year, onClose }) {
         ) : (
           <Stack space="space.200">
             <Text>
-              {x.hcp?.credential ? `${x.hcp.credential} · ` : ''}{x.hcp?.specialty || ''} · NPI {npi} · {x.hcp?.coveredLabel || 'covered status unknown'}
+              {[x.hcp?.credential, x.hcp?.specialty, `NPI ${npi}`, x.hcp?.coveredLabel ? `Covered recipient: ${x.hcp.coveredLabel.toLowerCase()}` : 'Covered status unknown'].filter(Boolean).join(' · ')}
             </Text>
             <ProgressBar value={Math.min(1, x.total / x.thresholds.aggregate)} ariaLabel="Share of the aggregate threshold" />
             <Text size="small" color="color.text.subtle">
@@ -154,6 +156,9 @@ function ClinicianModal({ npi, year, onClose }) {
           </Stack>
         )}
       </ModalBody>
+      <ModalFooter>
+        <Button appearance="subtle" onClick={onClose}>Close</Button>
+      </ModalFooter>
     </Modal>
   );
 }
@@ -199,6 +204,12 @@ function States({ d }) {
         d.states.map((s) => (
           <SectionMessage key={s.state} appearance="warning" title={`${s.name}: ${s.hcps} clinician${s.hcps === 1 ? '' : 's'}`}>
             <Text>{s.summary}</Text>
+            {(s.who || []).map((w) => (
+              <Stack key={w.name} space="space.050">
+                <Text><Strong>{w.name}</Strong>{w.cap ? `: ${usd(w.used)} of ${usd(w.cap)} ${w.label}` : w.label ? `: ${w.label}` : ''}</Text>
+                {w.cap ? <ProgressBar ariaLabel={`${w.name} toward the ${s.name} cap`} value={Math.min(1, w.used / w.cap)} /> : null}
+              </Stack>
+            ))}
             <Text size="small" color="color.text.subtlest">{s.citation}</Text>
           </SectionMessage>
         ))
@@ -209,20 +220,22 @@ function States({ d }) {
   );
 }
 
+const LEDGER_WORDS = { blocked: 'Not counted', planned: 'Counted as planned', paid: 'Counted as paid' };
+
 function Requests({ d }) {
   if (!d.requests.length) return <EmptyState header="No requests checked yet" description="Turn on Autopilot in Setup, or open the Sunshine check panel on a request." />;
   return (
     <DynamicTable
-      head={{ cells: [{ key: 'k', content: 'Request' }, { key: 'h', content: 'Clinician' }, { key: 'v', content: 'Verdict' }, { key: 't', content: 'Total' }, { key: 's', content: 'States' }, { key: 'l', content: 'Ledger' }] }}
+      head={{ cells: [{ key: 'k', content: 'Request' }, { key: 'h', content: 'Clinician' }, { key: 'v', content: 'Verdict' }, { key: 't', content: 'Total' }, { key: 's', content: 'States' }, { key: 'l', content: 'In the ledger' }] }}
       rows={d.requests.map((r) => ({
         key: r.issueKey,
         cells: [
-          { key: 'k', content: r.issueKey },
+          { key: 'k', content: <Link href={`/browse/${r.issueKey}`}>{r.issueKey}</Link> },
           { key: 'h', content: r.hcpName || '' },
           { key: 'v', content: <Lozenge appearance={VERDICT_LOOK[r.verdictKey]}>{r.verdict}</Lozenge> },
           { key: 't', content: usd(r.total) },
           { key: 's', content: (r.states || []).join(', ') },
-          { key: 'l', content: r.status },
+          { key: 'l', content: LEDGER_WORDS[r.status] || r.status || '' },
         ],
       }))}
     />
@@ -283,7 +296,7 @@ function Setup({ d, info, reload }) {
       <Stack space="space.100">
         <Heading size="small">HCP policy</Heading>
         <Text>
-          {info.policySource === 'confluence' ? 'Reading your Confluence page labelled "hcp-policy".' : 'Using the built-in sample policy. Label your own Confluence HCP policy page "hcp-policy" to use it; meal limits, the rate card, the annual cap and state overrides are read from it.'}
+          {info.policySource === 'confluence' ? (info.policyUrl ? <>Reading <Link href={info.policyUrl} openNewTab>{info.policyTitle || 'your HCP policy page'}</Link> in Confluence (label "hcp-policy").</> : 'Reading your Confluence page labelled "hcp-policy".') : 'Using the built-in sample policy. Label your own Confluence HCP policy page "hcp-policy" to use it; meal limits, the rate card, the annual cap and state overrides are read from it.'}
         </Text>
         {info.policyNote && <Text size="small" color="color.text.subtlest">{info.policyNote}</Text>}
       </Stack>
@@ -291,7 +304,7 @@ function Setup({ d, info, reload }) {
         <Heading size="small">Demo</Heading>
         <Text>Writes the sample policy to Confluence, loads this year's earlier small payments, switches on Autopilot and raises the next three demo requests here. Press it again for the rest. All clinicians in the demo are fictional.</Text>
         <Inline space="space.100">
-          <Button isDisabled={!info.isAdmin || !!busy} onClick={() => run('setupDemo', {}, (r) => `Raised ${r.raised.join(', ') || 'nothing new'}${r.left ? `; press again for ${r.left} more` : ''}.`)}>
+          <Button isDisabled={!info.isAdmin || !!busy} onClick={() => run('setupDemo', {}, (r) => [r.raised.length ? `Raised and checked ${r.raised.join(', ')}` : '', (r.rechecked || []).length ? `Checked ${r.rechecked.join(', ')} again` : '', r.left ? `Press again for ${r.left} more` : ''].filter(Boolean).join('. ') + (r.raised.length || (r.rechecked || []).length || r.left ? '.' : 'The demo is all set up.'))}>
             {busy === 'setupDemo' ? 'Setting up' : 'Set up the demo'}
           </Button>
           <Button appearance="subtle" isDisabled={!info.isAdmin || !!busy} onClick={() => run('resetLedger', {}, 'Ledger cleared.')}>Clear the ledger</Button>

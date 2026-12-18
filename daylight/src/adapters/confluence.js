@@ -44,11 +44,12 @@ export async function loadPolicy({ fresh = false } = {}) {
     const policy = parseHcpPolicy({ id: page.id, title: page.title, url: base + (page._links?.webui || ''), body: page.body?.storage?.value || '' });
     value = { policy, source: 'confluence' };
     if (!policy.rateCard.length || !policy.meals.length) {
+      console.warn(`Policy page ${page.id} "${page.title}": body ${String(page.body?.storage?.value || '').length} chars, ${policy.rateCard.length} rate rows, ${policy.meals.length} meal rows`);
       const sample = parseHcpPolicy(DEFAULT_POLICY_PAGES[0]);
       value = {
         policy: { ...policy, rateCard: policy.rateCard.length ? policy.rateCard : sample.rateCard, meals: policy.meals.length ? policy.meals : sample.meals },
         source: 'confluence',
-        note: 'Your policy page has no rate card or meal table, so sample values fill the gap.',
+        note: `Your policy page "${page.title}" has no ${!policy.rateCard.length && !policy.meals.length ? 'rate card or meal table' : !policy.rateCard.length ? 'rate card' : 'meal table'} Daylight can read, so sample values fill the gap.`,
       };
     }
   } catch (e) {

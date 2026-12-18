@@ -173,7 +173,7 @@ desk.define('desk', async ({ payload, context }) => {
     const pk = projectOf(context);
     const d = await service.desk(payload?.year ? Number(payload.year) : undefined);
     const policy = await loadPolicy();
-    return { ok: true, desk: d, autopilot: (settings.autopilotProjects || []).includes(pk), isAdmin: await jira.canAdminProject(pk).catch(() => false), policySource: policy.source, policyNote: policy.note || null, policyUrl: policy.policy?.url || '' };
+    return { ok: true, desk: d, autopilot: (settings.autopilotProjects || []).includes(pk), isAdmin: await jira.canAdminProject(pk).catch(() => false), policySource: policy.source, policyNote: policy.note || null, policyUrl: policy.policy?.url || '', policyTitle: policy.policy?.pageTitle || '' };
   } catch (e) {
     return failure(e);
   }
@@ -203,13 +203,19 @@ desk.define('setupDemo', async ({ context }) => {
     const seeded = await seedHistory();
     const s = await store.getSettings();
     if (!(s.autopilotProjects || []).includes(pk)) await store.setSettings({ ...s, autopilotProjects: [...(s.autopilotProjects || []), pk] });
-    const existing = (await jira.asUser.projectIssues(pk, 100)).map((i) => i.fields?.summary);
+    const issues = await jira.asUser.projectIssues(pk, 100);
+    const existing = issues.map((i) => i.fields?.summary);
     resetPolicyCache();
     const raised = await raiseRequests(pk, existing, 3);
-    for (const key of raised.made) {
+    // Demo requests that are already in the project but not in the ledger (for example after
+    // Clear the ledger) get checked again too, so the desk and the comments line up.
+    const demoSummaries = new Set(demoRequests('x').map((r) => r.summary));
+    const unchecked = [];
+    for (const i of issues) if (demoSummaries.has(i.fields?.summary) && !(await store.getRequest(i.key))) unchecked.push(i.key);
+    for (const key of [...raised.made, ...unchecked.slice(0, 5)]) {
       await reviewIssue(key).catch((e) => console.error(`Demo review failed on ${key}:`, e.message));
     }
-    return { ok: true, policyCreated: page.created, seeded, raised: raised.made, left: raised.left, total: demoRequests('x').length };
+    return { ok: true, policyCreated: page.created, seeded, raised: raised.made, rechecked: unchecked.slice(0, 5), left: raised.left, total: demoRequests('x').length };
   } catch (e) {
     return failure(e);
   }

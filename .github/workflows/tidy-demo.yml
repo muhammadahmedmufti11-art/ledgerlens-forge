@@ -1,0 +1,27 @@
+name: Tidy demo data
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        default: one-atlas-ioyb.atlassian.net
+      projects:
+        default: SPEND,HCP
+      priority:
+        default: Medium
+permissions:
+  contents: read
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    env:
+      ATLASSIAN_SITE: ${{ inputs.site }}
+      ATLASSIAN_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN || secrets.FORGE_API_TOKEN }}
+      PROJECTS: ${{ inputs.projects }}
+      PRIORITY: ${{ inputs.priority }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/tidy-demo.js

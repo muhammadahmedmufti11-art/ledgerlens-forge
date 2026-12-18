@@ -27,6 +27,15 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
+// One colour per status, used by both charts so a status reads the same everywhere.
+const STATUS_COLORS = [
+  { key: 'Outside policy', value: '#C9372C' },
+  { key: 'Needs info', value: '#B38600' },
+  { key: 'Senior approval', value: '#6E5DC6' },
+  { key: 'Ready', value: '#1F845A' },
+];
+
+
 const tile = xcss({
   padding: 'space.200',
   borderRadius: 'radius.medium',
@@ -433,6 +442,8 @@ function App() {
             colorAccessor="status"
             labelAccessor="label"
             valueAccessor="usd"
+            colorPalette={STATUS_COLORS}
+            hideMenu
             height={280}
           />
         </Box>
@@ -443,6 +454,8 @@ function App() {
             xAccessor="category"
             yAccessor="usd"
             colorAccessor="type"
+            colorPalette={STATUS_COLORS}
+            hideMenu
             height={280}
           />
         </Box>

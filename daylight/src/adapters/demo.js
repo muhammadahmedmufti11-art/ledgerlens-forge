@@ -9,7 +9,19 @@ import { createIssue } from './jira.js';
 import * as store from './store.js';
 
 const SPACE = { key: 'DLHCP', name: 'Daylight HCP Compliance' };
-const conf = (path, init = {}) => api.asApp().requestConfluence(path, { ...init, headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(init.headers || {}) } });
+// Tries the app's own access first, then the signed-in admin's (some sites don't let an app
+// create a space, while the admin who pressed Set up the demo can).
+const conf = async (path, init = {}) => {
+  const opts = { ...init, headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(init.headers || {}) } };
+  const res = await api.asApp().requestConfluence(path, opts);
+  if (res.status !== 401 && res.status !== 403) return res;
+  console.warn(`Confluence ${opts.method || 'GET'} as app: ${res.status}; trying as the user`);
+  try {
+    return await api.asUser().requestConfluence(path, opts);
+  } catch (e) {
+    return res;
+  }
+};
 
 async function ok(res, what) {
   if (res.ok) return res.status === 204 ? null : res.json().catch(() => null);

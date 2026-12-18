@@ -12,7 +12,12 @@ export const policyLabel = () => (process.env.HCP_POLICY_LABEL || 'hcp-policy').
 export const resetPolicyCache = () => (cache = null);
 
 const get = async (r) => {
-  const res = await api.asApp().requestConfluence(r, { headers: { Accept: 'application/json' } });
+  let res = await api.asApp().requestConfluence(r, { headers: { Accept: 'application/json' } });
+  if (res.status === 401 || res.status === 403) {
+    console.warn(`Confluence read as app: ${res.status}; trying as the user`);
+    // Only works where a user is present (the panel, the desk, Rovo); triggers keep the app's answer.
+    res = await api.asUser().requestConfluence(r, { headers: { Accept: 'application/json' } }).catch(() => res);
+  }
   if (!res.ok) {
     const e = new Error(`Confluence returned ${res.status}`);
     e.status = res.status;

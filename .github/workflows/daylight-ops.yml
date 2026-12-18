@@ -1,0 +1,42 @@
+name: Daylight ops
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: Site (example.atlassian.net)
+        default: one-atlas-ioyb.atlassian.net
+      environment:
+        type: choice
+        options: [development, production]
+        default: development
+      seed_policy:
+        description: Write the sample HCP policy page to Confluence with the user's token
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: forge
+defaults:
+  run:
+    working-directory: daylight
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      ATLASSIAN_SITE: ${{ inputs.site }}
+      ATLASSIAN_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      ATLASSIAN_API_TOKEN: ${{ secrets.ATLASSIAN_API_TOKEN || secrets.FORGE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Seed the HCP policy page
+        if: ${{ inputs.seed_policy }}
+        run: node scripts/seed-policy.mjs
+      - run: npm install -g @forge/cli@16 && forge settings set usage-analytics false
+      - name: App logs (last hour)
+        run: forge logs --non-interactive -e "${{ inputs.environment }}" --since 60m -n 120 || true

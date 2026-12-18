@@ -6,7 +6,7 @@ import fs from 'node:fs';
 
 const APP = '04990cc6-b514-45be-8392-57186ff12562';
 const ENDPOINT = `https://mcp.atlassian.com/forge/${APP}`;
-const REDIRECT = 'http://localhost:8976/callback'; // localhost is on Atlassian's default MCP allowlist
+const REDIRECT = 'https://oauth.pstmn.io/v1/callback'; // Postman's public OAuth test callback, on Atlassian's default MCP allowlist; PKCE keeps the code useless without our verifier
 const STATE_FILE = 'mcp-state/state.json';
 
 const b64u = (b) => Buffer.from(b).toString('base64url');

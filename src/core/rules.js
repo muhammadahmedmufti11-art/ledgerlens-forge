@@ -140,6 +140,13 @@ export function evaluateRequest(req, index, retriever, opts = {}) {
       ].filter(Boolean);
       if (k.proseAmount < k.matrixAmount) {
         // The prose page is stricter, and nothing else enforces it: hold the request.
+        // The matrix cap and its routing no longer stand on their own, so restate them as conditional.
+        for (let i = checks.length - 1; i >= 0; i -= 1) {
+          if (checks[i].id === 'hard-limit' && checks[i].status === 'pass') checks.splice(i, 1);
+          else if (checks[i].id === 'approver' && checks[i].status === 'warn') {
+            checks[i] = { ...checks[i], status: 'info', message: `If the ${fmt(k.matrixAmount, cur)} limit is confirmed, ${row.approver || 'a senior approver'} approves it, since it is above the ${fmt(row.autoApproveUpTo, cur)} line-manager limit.` };
+          }
+        }
         checks.push({
           id: 'policy-conflict',
           status: 'fail',

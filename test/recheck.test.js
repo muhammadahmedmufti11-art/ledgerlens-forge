@@ -71,3 +71,12 @@ test('Raising the Training cap in Confluence flips the over-cap ticket, and only
   assert.equal(again.flips.length, 0);
   assert.equal(jira.comments.length, commentsBefore + 1);
 });
+
+test('a re-check that ends in a policy-conflict hold says it stays held, not that the policy allows more', async () => {
+  const { changeAdf } = await import('../src/core/recheck.js');
+  const result = { verdict: 'needs_info', verdictLabel: 'Missing information', hold: 'confirm', approver: 'Finance Controller', nextStep: 'The requester adds the receipt or invoice; the Finance Controller then confirms which limit applies.', checks: [] };
+  const text = JSON.stringify(changeAdf(result, { verdict: 'blocked', verdictLabel: 'Outside policy' }, { page: 'Approval Matrix', version: 4 }));
+  assert.match(text, /stays held until someone confirms/);
+  assert.doesNotMatch(text, /allows more here/);
+  assert.match(text, /Next step: /);
+});

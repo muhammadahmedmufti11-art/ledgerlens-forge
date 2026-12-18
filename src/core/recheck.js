@@ -23,7 +23,7 @@ export function changeAdf(result, before, change) {
     {
       type: 'panel',
       attrs: { panelType },
-      content: [p(t(`${before.verdictLabel} → ${result.verdictLabel}`, [{ type: 'strong' }])), p(t(eased ? 'The new policy allows more here.' : 'The new policy is stricter here.'))],
+      content: [p(t(`${before.verdictLabel} → ${result.verdictLabel}`, [{ type: 'strong' }])), p(t(result.hold ? 'The policy pages now disagree on this limit, so the request stays held until someone confirms which one applies.' : eased ? 'The new policy allows more here.' : 'The new policy is stricter here.'))],
     },
   ];
   const changed = result.checks.filter((c) => c.status === 'fail' || c.status === 'warn' || c.id === 'hard-limit' || c.id === 'approver');
@@ -39,6 +39,7 @@ export function changeAdf(result, before, change) {
     });
   }
   if (result.verdict === 'ready' || result.verdict === 'escalate') content.push(p(t('Approver now: ', [{ type: 'strong' }]), t(result.approver)));
+  if (result.nextStep) content.push(p(t('Next step: ', [{ type: 'strong' }]), t(result.nextStep)));
   content.push(p(t('LedgerLens checks requests against policy. A person still makes the approval decision.', [{ type: 'em' }])));
   return { type: 'doc', version: 1, content };
 }

@@ -117,3 +117,15 @@ test('Spend Control "Why" lists every finding, the same as the triage action', (
   assert.match(why, /receipt or invoice is required/);
   assert.equal(why, problems.join(' '));
 });
+
+test('a conflict hold drops the looser cap pass and makes the routing conditional', () => {
+  const idx = buildPolicyIndex(withTrainingCap('USD 3,000'));
+  const r = evaluateRequest(training(2400), idx, createRetriever(idx.chunks));
+  assert.equal(r.hold, 'confirm');
+  assert.ok(!r.checks.some((c) => c.id === 'hard-limit' && c.status === 'pass'), 'no "under the cap" line beside the hold');
+  const ap = r.checks.find((c) => c.id === 'approver');
+  if (ap) {
+    assert.equal(ap.status, 'info');
+    assert.match(ap.message, /^If the USD 3,000 limit is confirmed/);
+  }
+});

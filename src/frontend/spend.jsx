@@ -145,7 +145,7 @@ function PolicyChange({ change }) {
   if (!change?.at || Date.now() - Date.parse(change.at) > 7 * 24 * 3600 * 1000) return null;
   const flips = change.flips || [];
   const title = `${change.page}${change.version ? ` (version ${change.version})` : ''} was edited ${when(change.at)}`;
-  const moved = [change.released > 0 && `${usd(change.released)} no longer held`, change.held > 0 && `${usd(change.held)} newly held`].filter(Boolean).join(', ');
+  const moved = [change.released > 0 && `${usd(change.released)} no longer outside policy`, change.held > 0 && `${usd(change.held)} newly outside policy`].filter(Boolean).join(', ');
   return (
     <SectionMessage appearance={flips.length ? 'discovery' : 'information'} title={title}>
       <Stack space="space.050">

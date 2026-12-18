@@ -45,11 +45,11 @@ Record at 1080p, browser zoomed to 110%, bookmarks and other tabs hidden. Cut th
 
 **Screen:** open the "AWS re:Invent ticket" request first: **Outside policy**, $2,899 over the $2,000 Training maximum. Then Confluence, Approval Matrix: change Training Maximum to **USD 3,000** and publish. Cut to the re:Invent request: the new LedgerLens comment, "Approval Matrix (version 2) was edited… Outside policy → Needs senior approval", and the label change.
 
-**Say:** "This $2,899 conference ticket is held, because Training is capped at $2,000. Now finance raises the cap to $3,000 in Confluence. That's all they do. LedgerLens notices the policy changed, checks every open request again against the new version, and comments only where a verdict changed. The ticket is no longer held. It now goes to the Department Head."
+**Say:** "This $2,899 conference ticket is held, because Training is capped at $2,000. Now finance raises the cap to $3,000 in Confluence. That's all they do. LedgerLens notices the policy changed, checks every open request again against the new version, and comments only where a verdict changed. The ticket is no longer outside policy. It now goes to the Department Head."
 
 ## 5. It notices when the policy contradicts itself (2:30 to 3:05)
 
-**Screen:** Spend Control. The purple banner ("Approval Matrix (version 2) was edited… 1 verdict changed: $2,899 no longer held") and the yellow one ("Your policy pages disagree on 1 limit"). Click the link to the prose page section.
+**Screen:** Spend Control. The purple banner ("Approval Matrix (version 2) was edited… 1 verdict changed: $2,899 no longer outside policy") and the yellow one ("Your policy pages disagree on 1 limit"). Click the link to the prose page section.
 
 **Say:** "Spend Control shows what the edit changed. And it caught something finance missed: the written policy still says training is covered up to $2,000 a year, while the matrix now says $3,000. LedgerLens applies the stricter figure, holds every request that falls between the two as Needs confirmation, and asks finance to make the pages agree."
 

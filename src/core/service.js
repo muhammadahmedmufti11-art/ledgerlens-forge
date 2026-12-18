@@ -201,7 +201,7 @@ export function createService(deps) {
     });
     const order = { 'Outside policy': 0, 'Missing information': 1, 'Needs senior approval': 2, 'Ready for approval': 3 };
     rows.sort((a, b) => order[a.verdict] - order[b.verdict]);
-    return { projectKey, count: rows.length, policySource: policy.source, requests: rows };
+    return { projectKey, count: rows.length, policySource: policy.source, policyNote: policy.note || null, requests: rows };
   }
 
   /** The approver roles the policy names, for mapping roles to people on Spend Control. */

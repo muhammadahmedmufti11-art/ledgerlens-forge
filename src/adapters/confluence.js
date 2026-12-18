@@ -71,10 +71,23 @@ async function pageIdsByLabel(name) {
  */
 export async function policyPageIds() {
   const labelled = await pageIdsByLabel(policyLabel()).catch(() => null);
-  if (labelled) return { ids: labelled.map(String), base: '' };
+  if (labelled && labelled.length) return { ids: labelled.map(String), base: '' };
+  // The label list came back empty or unreadable. Some sites leave a label out of that list
+  // even while pages carry it, so ask search too, and keep only pages that still carry the label
+  // (search can lag behind a removed label).
   const cql = `type = page AND label = "${policyLabel()}"`;
-  const data = await get(route`/wiki/rest/api/search?cql=${cql}&limit=25`);
-  return { ids: (data.results || []).map((r) => r.content?.id).filter(Boolean).map(String), base: data._links?.base || '' };
+  const data = await get(route`/wiki/rest/api/search?cql=${cql}&limit=25`).catch((e) => {
+    if (labelled) return { results: [] };
+    throw e;
+  });
+  const found = (data.results || []).map((r) => r.content?.id).filter(Boolean).map(String);
+  const checked = await Promise.all(
+    found.map(async (id) => {
+      const l = await get(route`/wiki/api/v2/pages/${id}/labels?limit=50`).catch(() => null);
+      return !l || (l.results || []).some((x) => x.name === policyLabel()) ? id : null;
+    })
+  );
+  return { ids: checked.filter(Boolean), base: data._links?.base || '' };
 }
 
 async function fetchPolicyPages() {

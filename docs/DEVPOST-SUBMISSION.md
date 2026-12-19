@@ -42,6 +42,7 @@ LedgerLens checks Jira spend requests against the finance policy a team already 
 - **Spend Control,** a Jira project page: money held before payment, split purchases caught, median time to verdict, the requests that need a person and why, and an audit trail tying every verdict to the policy page and version it used.
 - **Currency conversion** at the rates written in the policy itself.
 - **A Rovo agent** with six actions: check a request, search the policy, find duplicates, triage a queue, explain the last policy change, and post the review.
+- **An assignable agent.** Pick LedgerLens Finance Reviewer from the Agents button on any Jira request. It reviews the request on its own, shows the verdict, the cited findings and a message for the requester, and asks before it posts the review back.
 - **MCP tools.** Four read-only checks are exposed through a `rovo:mcp` server for other Rovo agents and approved MCP clients.
 
 ## How we built it

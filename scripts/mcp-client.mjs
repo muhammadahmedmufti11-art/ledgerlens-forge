@@ -56,8 +56,8 @@ async function start() {
   console.log('CONSENT_URL=' + u.toString());
 }
 
-async function rpc(token, sid, id, method, params) {
-  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` };
+async function rpc(auth, sid, id, method, params) {
+  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: auth };
   if (sid) headers['mcp-session-id'] = sid;
   const r = await fetch(ENDPOINT, { method: 'POST', headers, body: JSON.stringify(id == null ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id, method, params }) });
   const t = await r.text();
@@ -78,7 +78,11 @@ async function finish(code) {
   const tj = await tr.json();
   console.log('token exchange ->', tr.status, tj.access_token ? `ok, scopes: ${tj.scope || '(none listed)'}` : JSON.stringify(tj).slice(0, 300));
   if (!tj.access_token) process.exit(1);
-  const T = tj.access_token;
+  await session(`Bearer ${tj.access_token}`);
+}
+
+const transcript = [];
+async function session(T) {
   let r = await rpc(T, null, 1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'LedgerLens MCP test client', version: '1.0' } });
   console.log('\n== initialize', r.status, JSON.stringify(r.json?.result?.serverInfo || r.json).slice(0, 300));
   const sid = r.sid;
@@ -88,10 +92,10 @@ async function finish(code) {
   console.log('\n== tools/list', r.status, tools.map((t) => t.name).join(', ') || JSON.stringify(r.json).slice(0, 400));
   const find = (frag) => tools.find((t) => t.name.includes(frag))?.name;
   const calls = [
-    [find('check-expense'), { issueKey: 'FIN-5' }],
-    [find('search-finance'), { question: 'Do I need a receipt for a USD 80 taxi?' }],
-    [find('duplicate'), { issueKey: 'FIN-3' }],
-    [find('triage'), { projectKey: 'FIN' }],
+    [find('check-expense'), { issueKey: 'SPEND-10' }],
+    [find('search-finance'), { question: 'What is the approval limit for training?' }],
+    [find('duplicate'), { issueKey: 'SPEND-8' }],
+    [find('triage'), { projectKey: 'SPEND' }],
   ];
   let id = 3;
   for (const [name, args] of calls) {
@@ -99,9 +103,22 @@ async function finish(code) {
     const schema = tools.find((t) => t.name === name)?.inputSchema;
     r = await rpc(T, sid, id++, 'tools/call', { name, arguments: args });
     const content = r.json?.result?.content?.map((c) => c.text || '').join('\n') || JSON.stringify(r.json).slice(0, 600);
+    transcript.push({ tool: name, args, status: r.status, isError: !!r.json?.result?.isError, content });
     console.log(`\n== tools/call ${name} ${JSON.stringify(args)} -> ${r.status}${r.json?.result?.isError ? ' (isError)' : ''}\n   schema: ${JSON.stringify(schema?.properties || {}).slice(0, 200)}\n${content.slice(0, 1500)}`);
   }
 }
 
+async function withToken() {
+  // Atlassian's documented API-token login for MCP: Basic base64(email:token). Values come from repo secrets and are never printed.
+  const { FORGE_EMAIL: e, FORGE_API_TOKEN: k } = process.env;
+  if (!e || !k) throw new Error('missing secrets');
+  const probe = await rpc(`Basic ${Buffer.from(`${e}:${k}`).toString('base64')}`, null, 1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'probe', version: '1' } });
+  console.log('token initialize ->', probe.status, JSON.stringify(probe.json?.result?.serverInfo || probe.json?.error || probe.json).slice(0, 300));
+  if (probe.status !== 200) process.exit(1);
+  await session(`Basic ${Buffer.from(`${e}:${k}`).toString('base64')}`);
+  fs.mkdirSync('mcp-state', { recursive: true });
+  fs.writeFileSync('mcp-state/transcript.json', JSON.stringify({ endpoint: ENDPOINT, at: new Date().toISOString(), transcript }, null, 2));
+}
+
 const [cmd, arg] = process.argv.slice(2);
-(cmd === 'start' ? start() : finish(arg)).catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
+(cmd === 'start' ? start() : cmd === 'token' ? withToken() : finish(arg)).catch((e) => { console.error('FAILED:', e.message); process.exit(1); });

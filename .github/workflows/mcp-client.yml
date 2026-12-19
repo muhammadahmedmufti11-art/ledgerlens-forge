@@ -26,8 +26,14 @@ jobs:
       - name: Start
         if: inputs.step == 'start'
         run: node scripts/mcp-client.mjs start
+      - name: Token
+        if: inputs.step == 'token'
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+        run: node scripts/mcp-client.mjs token
       - uses: actions/upload-artifact@v4
-        if: inputs.step == 'start'
+        if: inputs.step == 'start' || inputs.step == 'token'
         with:
           name: mcp-state
           path: mcp-state/

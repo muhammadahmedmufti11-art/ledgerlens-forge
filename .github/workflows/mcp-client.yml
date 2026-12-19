@@ -26,6 +26,9 @@ jobs:
       - name: Start
         if: inputs.step == 'start'
         run: node scripts/mcp-client.mjs start
+      - name: Meta
+        if: inputs.step == 'meta'
+        run: node scripts/mcp-client.mjs meta
       - name: Token
         if: inputs.step == 'token'
         env:

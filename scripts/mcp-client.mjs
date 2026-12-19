@@ -121,4 +121,4 @@ async function withToken() {
 }
 
 const [cmd, arg] = process.argv.slice(2);
-(cmd === 'start' ? start() : cmd === 'token' ? withToken() : finish(arg)).catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
+(cmd === 'meta' ? discover().then((as) => console.log('FULL_AS_METADATA=' + JSON.stringify(as))) : cmd === 'start' ? start() : cmd === 'token' ? withToken() : finish(arg)).catch((e) => { console.error('FAILED:', e.message); process.exit(1); });

@@ -14,7 +14,7 @@ Every grey box below is text to copy and paste as it is. Devpost's field names m
 
 ## Step 2. Upload both videos to YouTube (5 minutes each)
 
-The rules say the video must be on YouTube and **Public** (not Unlisted, not Private), under 5 minutes. The LedgerLens video is 2 minutes 41 seconds and the Daylight video 2 minutes 25 seconds.
+The rules say the video must be on YouTube and **Public** (not Unlisted, not Private), under 5 minutes. The LedgerLens video is 2 minutes 44 seconds and the Daylight video 2 minutes 25 seconds.
 
 The files are in your Claude files, in the **Codegeist 2026 hackathon folder** (hackathons/codegeist-2026):
 - **LedgerLens-demo-video.mp4**

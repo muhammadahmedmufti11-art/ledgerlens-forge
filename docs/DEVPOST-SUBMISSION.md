@@ -18,7 +18,7 @@ The canonical paste text is Step 3 of DEVPOST-PASTE-GUIDE.md; this file matches 
 
 **Demo video:** [YouTube link, public, under 5 minutes]
 
-**Code:** private repository, shared with judges on request
+**Code:** https://github.com/muhammadahmedmufti11-art/ledgerlens-forge
 
 ---
 

@@ -1,92 +1,100 @@
 # Devpost submission text: LedgerLens
 
-Paste each section into the matching Devpost field. Fill the [brackets] at the end.
+The canonical paste text is Step 3 of DEVPOST-PASTE-GUIDE.md; this file matches it.
 
 **Project name:** LedgerLens
 
-**Tagline:** Keeps spend approvals in Jira in step with the finance policy in Confluence: every request reviewed and cited as it is raised, and re-checked when the policy changes.
+**Elevator pitch (170 characters):** Reviews each Jira spend request the moment it is raised, re-checks open ones when finance edits the Confluence policy, and holds a request when two policy pages disagree.
 
 **Category:** Apps for Business Teams
 
-**Bonus prizes to enter:** Best Agents (Rovo), Best app with Atlassian MCP
+**Bonus prizes to enter:** Best Agents - Rovo/Assignable agents; Best app with Atlassian MCP
 
-**Installation link:** [from the Forge developer console > LedgerLens > Distribution]
+**Installation link:** the whole link in INSTALL-LINK.txt
+
+**App ID:** 04990cc6-b514-45be-8392-57186ff12562
+
+**Note for judges:** install on a site that has Rovo to see the agent and MCP tools; without Rovo, the issue panel and Spend Control still work. On the project's Spend Control page, press Set up the demo to load the sample policy and requests.
 
 **Demo video:** [YouTube link, public, under 5 minutes]
 
-**Code:** [GitHub link, if public]
-
-**Testing instructions for judges:**
-1. Install with the link on **Jira** and on **Confluence** for the same site. Rovo chat needs a site with Rovo; everything else works without it.
-2. Open any Jira project as a project admin, open **Spend Control** in the project sidebar, and press **Set up the demo**. It creates a "LedgerLens Finance Policy" Confluence space with the policy pages, turns Autopilot on for that project, maps the policy's approver roles to you, and raises and reviews nine sample requests. It takes about a minute.
-3. Raise a request in that project: summary `Webcam and headset`, description `Amount: $340`, `Category: Hardware`, `Vendor: Dell`, `Purpose: customer calls`, and attach any file as the receipt. The LedgerLens comment appears within about half a minute. It is the third Dell request from the same person, so it is flagged as a split purchase (USD 1,140 together, over the USD 500 limit) and assigned to the IT Director role, which the demo mapped to you. Without an attachment the verdict is Missing information instead, because Hardware needs a receipt, and it is still assigned.
-4. In Confluence, open **Approval Matrix**, change the Training row's Maximum from USD 2,000 to USD 3,000, and publish. Within a minute or two, "AWS re:Invent ticket" gets a comment that its verdict changed, and Spend Control shows the change and warns that the two policy pages now disagree.
-5. Open any request's **LedgerLens policy check** panel (Apps button on the issue), and Rovo chat > **LedgerLens Finance Reviewer**.
+**Code:** private repository, shared with judges on request
 
 ---
 
 ## Inspiration
 
-Many teams write their spend policy in Confluence and raise spend requests in Jira, and the two drift apart. Approvers check limits from memory. Nobody compares requests side by side, so the same monitor gets claimed twice, or one purchase arrives as three requests that each sit under the limit. And the drift gets worse every time finance edits the policy: requests already in the queue are still judged by yesterday's limits, because nobody goes back through them.
+Every company writes a spend policy, puts it in Confluence, and then approves requests in Jira without looking at it. Approvers check limits from memory. Requesters find out about a missing receipt three days later. And because nobody compares requests side by side, the same $420 monitor gets claimed twice, or a $1,200 purchase arrives as three requests under the $500 limit.
 
-The policy and the requests are already in Atlassian. We wanted an app that keeps them in step, on its own, while a person still makes every decision.
+The policy already exists and the requests are already in Jira. We wanted an agent that connects the two and does the checking, while a person still makes the decision.
 
 ## What it does
 
-**Autopilot reviews each request as it is raised.** In a project with Autopilot on, LedgerLens reviews every new request, usually within half a minute. It posts a comment with the verdict (Ready for approval, Needs senior approval, Missing information or Outside policy) and every finding linked to the policy clause it rests on. It sets a `lens-*` label for queues and Automation, links the request to a duplicate or to the other parts of a split purchase, and assigns it to the person mapped to the approver role the policy names.
+LedgerLens checks Jira spend requests against the finance policy a team already keeps in Confluence. A person still makes every decision.
 
-**Policy watch re-checks the queue when the policy changes.** When finance edits a Confluence page labelled `finance-policy`, LedgerLens checks every open request against the new version. Only requests whose verdict changed get a comment, such as "Approval Matrix (version 2) was edited, so LedgerLens checked this request again: Outside policy → Needs senior approval". Spend Control shows the edit and what it changed: "1 verdict changed: $2,899 no longer outside policy."
-
-**It notices when the policy contradicts itself.** If the written policy says training is covered up to $2,000 a year but the approval matrix says $3,000, Spend Control warns that the pages disagree, and every request that falls between the two figures gets a warning citing both pages.
-
-**The checks** cover amount, category, business purpose, line-manager limits, maximums, escalation tiers written in prose ("any request above USD 10,000 requires approval from the CFO"), receipts, yearly allowances (counted across the requester's year, and only for what the clause names), duplicates, split purchases, and currency conversion at the exchange rates written in the policy. A blocked request goes to whoever the policy says approves exceptions.
-
-**It reads request forms.** Custom fields named Amount, Currency, Category, Vendor or Business purpose, as on a Jira or JSM request form, are found by name and read first. A free-text description still works.
-
-**Spend Control** is a Jira project page for the finance lead: money held before payment, split purchases caught, median time from request to verdict, where the money stands, spend by category, one list of what still needs a person, the audit trail with the policy version each review used, approver mapping, the Autopilot switch, and a one-click demo setup.
-
-**The issue panel** shows the same check on every request, with the approval path, the quoted clause behind each finding, "Check again" and "Post review to issue".
-
-**A Rovo agent** with six actions (check a request, search the policy, find duplicates, triage a queue, explain the last policy change, post the review), and a **`rovo:mcp` server** that exposes the four read-only checks as MCP tools for other agents.
+- **Reviewed the moment it is raised.** With Autopilot on, LedgerLens reviews each new request within seconds, before anyone opens it. It comments with a verdict, the clause it rests on and the approver, and when the request needs more than a line manager it assigns it to the person mapped to that approver role.
+- **Re-checked when the policy changes.** When finance edits a policy page, every open request LedgerLens has reviewed is checked again. Each request whose verdict changes gets a comment naming the page version and the findings that moved, and Spend Control shows how much money moved out of or into Outside policy.
+- **The stricter limit when pages disagree.** If the policy page allows USD 2,000 a year for Training and the Approval Matrix says USD 3,000, LedgerLens applies USD 2,000. A request between the two is held for the Finance Controller to confirm the limit (shown as Missing information when something else, such as a receipt, is also missing), citing both pages, until the approver the policy names for exceptions confirms which limit applies.
+- **Every finding is cited.** "Above the USD 1,000 line-manager limit, so IT Director must approve" links to the Software row of the Approval Matrix.
+- **Duplicates and split purchases** across the project's last 60 days. A resubmitted monitor is linked to the original; a dock bought days after a monitor from the same vendor is flagged as a possible split.
+- **One next step when a request is Outside policy.** Over a category cap, the only decision left is a written exception from the approver the policy names (the Finance Controller in the sample policy), and the request is assigned to that role.
+- **Five verdicts:** Ready for approval, Needs senior approval, Missing information, Needs confirmation, or Outside policy.
+- **Spend Control,** a Jira project page: money held before payment, split purchases caught, median time to verdict, the requests that need a person and why, and an audit trail tying every verdict to the policy page and version it used.
+- **Currency conversion** at the rates written in the policy itself.
+- **A Rovo agent** with six actions: check a request, search the policy, find duplicates, triage a queue, explain the last policy change, and post the review.
+- **MCP tools.** Four read-only checks are exposed through a `rovo:mcp` server for other Rovo agents and approved MCP clients.
 
 ## How we built it
 
-- **Forge, Runs on Atlassian:** a `rovo:agent` with six `action` modules, a `rovo:mcp` server, a `trigger` on Jira issue creation (Autopilot), a `trigger` on Confluence page updates with a `consumer` queue for the re-check (policy watch), a UI Kit `jira:projectPage` (Spend Control) and `jira:issuePanel`, Forge key-value storage, and the Forge `llm` module. No external servers and no egress.
-- **Policy index:** Confluence pages are split by heading into citable clauses and ranked with BM25 and finance query expansion. The approval-matrix table becomes limits, approvers and receipt thresholds. Prose becomes escalation tiers, yearly allowances, the exception approver and cross-page conflicts. Teams keep writing policy the way they do now; LedgerLens needs a label and a matrix table.
-- **Deterministic first:** finance needs the same answer every time, so the rules engine decides. Forge LLM only reads a field the rules can't, such as "about eleven hundred pounds", and the review marks it as read by AI. It never supplies a business purpose.
-- **Permissions:** the panel and the agent read issues as the user. Autopilot and policy watch have no user, so they read as the app, only in projects an admin switched on. Comments, labels and links are written as the app, and a retried event never reviews a request twice.
-- **Tests:** 59 automated tests cover the policy parsing, the checks, Autopilot, policy watch, conflicts, form fields, the Spend Control numbers, the full flow on the demo requests, and the Jira and Confluence adapters against a mocked Forge API. GitHub Actions runs them on every push and deploys with the Forge CLI.
+- **Forge**, with a `rovo:agent`, six `action` modules, a `rovo:mcp` server, a UI Kit `jira:issuePanel`, a `jira:projectPage`, triggers on issue creation and Confluence page updates, a queue consumer for re-checks, and the Forge `llm` module. It runs on Atlassian: the manifest declares no egress and there are no external servers.
+- **Policy index:** Confluence storage-format pages are split by heading into citable clause chunks, ranked with BM25 and finance-specific query expansion. The approval-matrix table is parsed into limits, approvers and receipt thresholds, and escalation sentences become tiers. Teams keep writing policy the way they already do.
+- **Extraction:** deterministic first, for amount, currency, category, vendor, date, cost centre, purpose and receipts, because finance needs answers it can repeat. Forge LLM is called only when the rules can't read a field, such as "came to about eleven hundred pounds". The panel and the comment mark that field as read by AI.
+- **Permissions:** Rovo actions, the issue panel and the Spend Control page read Jira issues as the person using them, so they show only what that person can see. Autopilot and policy re-checks run with no user, so they read as the app, and only in projects where a project admin turned Autopilot on. Comments, labels, links and assignments are written as the app, and the agent posts a review only for someone allowed to comment on that issue.
+- **Confluence write scopes** are used only by the one-click Set up the demo, to create the sample policy space and pages and label them. LedgerLens never edits a team's own pages.
+- **Tests:** 71 automated tests: 63 for the policy logic, Autopilot, policy re-checks and page conflicts, and 8 for the Jira and Confluence adapters against a mocked Forge API.
 
 ## Challenges we ran into
 
-- **Re-checking without noise.** A policy edit must not re-post a review on every request. Policy watch reuses the facts read at the first review, so only the policy can change a verdict, and it comments only where the verdict changed.
-- **Forge limits.** Confluence triggers can't filter out the app's own events, and triggers have short time limits, so the re-check runs in a queue consumer with a longer limit.
-- **False positives a finance team would spot.** "Same amount on the same day" flagged two people's unrelated $420 purchases, and a home-office allowance was being applied to work monitors. Now a likely duplicate needs the same requester (another person's matching purchase is only noted), amounts must share a currency, and an allowance applies only to what its clause names.
-- **Search lag.** Confluence search can take hours to index a new page, so LedgerLens also reads the label's page list directly.
+- **Citations precise enough to trust.** Whole-page retrieval pointed approvers at a 3,000-word policy. Splitting by heading, with windows for long sections, lets every finding link to the paragraph it comes from.
+- **Duplicates versus splits.** The first version flagged the original request as a duplicate of its resubmission. Now only earlier requests count against a later one, and exact duplicates are kept out of split-purchase totals.
+- **When to use an LLM.** Approvers need the same answer every time, so the LLM fills gaps (amount, category, vendor) and never overrides a value the rules found. It never supplies a business purpose, because a missing purpose is the requester's to give.
 
 ## Accomplishments we're proud of
 
-- Finance edits one cell in Confluence, and the Jira queue updates itself, with a comment explaining each change.
-- Every finding can be checked in one click, because it shows its source.
-- A judge can go from install to a working demo with one button.
+- It works on any team's existing policy pages: label them, switch Autopilot on, and it's live.
+- Every verdict can be checked in one click, because it shows its sources.
+- It works on a fresh site too: with no policy pages it runs on a built-in sample policy and says so clearly.
 
 ## What we learned
 
-The most useful thing an agent can do in finance is not to decide. It is to keep the rules and the work in step, and put the right clause, numbers and approver in front of the person who decides.
+The most useful thing an AI agent can do in finance is not to decide. It is to put the right clause, the right numbers and the right approver in front of the person who decides.
 
 ## What's next
 
-- An append-only review history per request, for auditors.
-- Per-department policy pages.
-- An Automation action, so teams can add their own steps after a verdict.
-- Marketplace listing.
+- Per-team policy overrides, with one matrix per department.
+- Publishing on the Atlassian Marketplace.
 
 ## Built with
 
-Atlassian Forge, Rovo agents, Rovo MCP, Forge LLMs, UI Kit, Forge triggers and queues, Jira REST API, Confluence REST API, JavaScript, Node.js
+forge, rovo, rovo-mcp, forge-llm, jira, confluence, javascript, node.js, ui-kit
 
 ---
 
+## Testing instructions
+
+1. Install with the link on Jira and on Confluence for the same site. Rovo chat needs a site with Rovo; the issue panel and Spend Control work without it.
+2. Open the project's Spend Control page (project sidebar) and, as a project admin, press Set up the demo. It creates a "LedgerLens Finance Policy" Confluence space with two sample pages, Expense and Spend Policy and Approval Matrix, labelled finance-policy (skipped if pages with that label already exist). It then turns Autopilot on for the project, maps every approver role to you, and raises and reviews nine sample requests.
+   Manual alternative: add the label finance-policy to your own policy and approval-matrix pages (with none, LedgerLens uses a built-in sample policy and says so), then on Spend Control turn Autopilot on and set the approvers.
+3. Open "AWS re:Invent ticket" (USD 2,899, Training): Outside policy, over the USD 2,000 Training cap. The one next step is a written exception from the Finance Controller, and the request is assigned to that role. "Monitor (resubmitted)" is linked as a duplicate of "Second monitor", and "Monitor dock and arm" is flagged as a possible split purchase.
+4. Raise a request named "Webcam and headset" with these four lines in the description:
+   Category: Hardware
+   Amount: $340
+   Vendor: Dell
+   Purpose: webcam and headset for customer calls. Receipt attached.
+   Within seconds of it being raised, before anyone opens it, LedgerLens comments with a verdict, the clause it rests on and the approver. On its own it is under the USD 500 Hardware limit, but with the two earlier Dell orders it is flagged as a possible split purchase and routed to the IT Director.
+5. In Confluence, edit the Approval Matrix: change the Training maximum from USD 2,000 to USD 3,000 and publish. The policy page still says USD 2,000 a year, so LedgerLens applies the stricter limit: the AWS ticket is checked again, moves to Needs confirmation with both pages cited, and Spend Control shows the change.
+6. In Rovo chat pick LedgerLens Finance Reviewer and ask "Which requests need attention?" or "Can I expense a hotel in London?".
+
 ## "How does your project meet the main technology requirement?"
 
-LedgerLens is a Forge app (Runs on Atlassian) for Jira, Confluence and Rovo. It adds a Rovo agent with six Forge actions, a `rovo:mcp` server exposing four of them as MCP tools, a trigger that reviews each new Jira request, a Confluence page-update trigger and queue consumer that re-check open requests when the policy changes, a UI Kit Jira project page and issue panel, Forge key-value storage, Confluence and Jira REST calls, and the Forge LLM module for field extraction.
+LedgerLens is a Forge app that runs on Atlassian (no egress declared) and integrates with Jira, Confluence and Rovo. It adds a Rovo agent with six Forge actions, a `rovo:mcp` server exposing four read-only checks as MCP tools, Forge triggers for Autopilot (issue created) and policy watch (Confluence page updated), a queue consumer for re-checks, a Spend Control project page, a UI Kit Jira issue panel, Confluence REST reads of labelled policy pages, Jira REST reads and writes (comments, labels, links and assignment), and the Forge LLM module for field extraction.

@@ -164,6 +164,9 @@ resolver.define('post', async ({ context }) => {
   }
 });
 
+// Audit rows sort by the minute shown, with changed verdicts first within a minute.
+const minuteOf = (r) => Math.floor(Date.parse(r.changedBy?.at || r.recheckedAt || r.checkedAt) / 60000) || 0;
+
 export const panelResolver = resolver.getDefinitions();
 
 // ---------- Autopilot (trigger on avi:jira:created:issue) ----------
@@ -255,7 +258,7 @@ spend.define('overview', async ({ context }) => {
       policyConflicts: audit.policyConflicts || [],
       auditTrail: records
         .filter((r) => r.checkedAt)
-        .sort((a, b) => Date.parse(b.changedBy?.at || b.recheckedAt || b.checkedAt) - Date.parse(a.changedBy?.at || a.recheckedAt || a.checkedAt))
+        .sort((a, b) => minuteOf(b) - minuteOf(a) || (b.changedBy ? 1 : 0) - (a.changedBy ? 1 : 0))
         .slice(0, 100),
     };
   } catch (e) {

@@ -17,3 +17,20 @@ if (!page) page = await tryIt('create page', async () => call('/wiki/api/v2/page
 if (!page) process.exit(1);
 await tryIt('label page', async () => call(`/wiki/rest/api/content/${page.id}/label`, { method: 'POST', body: JSON.stringify([{ prefix: 'global', name: LABEL }]) }));
 await tryIt('CQL check', async () => (await call(`/wiki/rest/api/search?cql=${encodeURIComponent(`type = page AND label = "${LABEL}"`)}&limit=5`)).results.map((r) => r.content?.title));
+
+// Bring the state-override line on every labelled policy page up to date (New Jersey 2024 figures),
+// keeping the rest of each page as Compliance wrote it.
+if (process.env.UPDATE_OVERRIDES === 'true') {
+  const line = DEFAULT_POLICY_PAGES[0].body.match(/<p>State override:[^<]*<\/p>/)?.[0];
+  const hits = (await tryIt('labelled pages', async () => (await call(`/wiki/rest/api/search?cql=${encodeURIComponent(`type = page AND label = "${LABEL}"`)}&limit=10`)).results.map((r) => r.content?.id))) || [];
+  for (const id of hits.filter(Boolean)) {
+    await tryIt(`update overrides on ${id}`, async () => {
+      const p = await call(`/wiki/api/v2/pages/${id}?body-format=storage`);
+      const body = p.body?.storage?.value || '';
+      const next = /<p>State override:[^<]*<\/p>/.test(body) ? body.replace(/<p>State override:[^<]*<\/p>/, line) : body + line;
+      if (next === body) return { unchanged: true };
+      const r = await call(`/wiki/api/v2/pages/${id}`, { method: 'PUT', body: JSON.stringify({ id, status: 'current', title: p.title, body: { representation: 'storage', value: next }, version: { number: p.version.number + 1, message: 'New Jersey 2024 meal values' } }) });
+      return { id, version: r.version?.number };
+    });
+  }
+}

@@ -13,6 +13,10 @@ on:
         description: Write the sample HCP policy page to Confluence with the user's token
         type: boolean
         default: false
+      update_overrides:
+        description: Update the state-override line on labelled policy pages
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency: forge
@@ -35,7 +39,9 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Seed the HCP policy page
-        if: ${{ inputs.seed_policy }}
+        if: ${{ inputs.seed_policy || inputs.update_overrides }}
+        env:
+          UPDATE_OVERRIDES: ${{ inputs.update_overrides }}
         run: node scripts/seed-policy.mjs
       - run: npm install -g @forge/cli@16 && forge settings set usage-analytics false
       - name: App logs (last hour)

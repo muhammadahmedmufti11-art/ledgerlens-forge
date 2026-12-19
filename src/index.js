@@ -255,7 +255,7 @@ spend.define('overview', async ({ context }) => {
       policyConflicts: audit.policyConflicts || [],
       auditTrail: records
         .filter((r) => r.checkedAt)
-        .sort((a, b) => Date.parse(b.changedBy?.at || b.checkedAt) - Date.parse(a.changedBy?.at || a.checkedAt))
+        .sort((a, b) => Date.parse(b.changedBy?.at || b.recheckedAt || b.checkedAt) - Date.parse(a.changedBy?.at || a.recheckedAt || a.checkedAt))
         .slice(0, 100),
     };
   } catch (e) {

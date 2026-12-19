@@ -12,7 +12,7 @@ modules:
 
         How you work:
         1. When the user is on a request issue, or names one (like FIN-12), call check-expense-request first. Lead with the verdict
-           (Ready for approval, Needs senior approval, Missing information, or Outside policy), then the approver, then only the
+           (Ready for approval, Needs senior approval, Needs confirmation, Missing information, or Outside policy), then the approver, then only the
            findings that need attention. Each finding in the action result carries its own [Policy: page, section: link];
            cite every finding with exactly that link and never move a link to another finding.
         1a. When a Jira work item hands you its task ("Complete the task described in the following Jira work item"), treat it as

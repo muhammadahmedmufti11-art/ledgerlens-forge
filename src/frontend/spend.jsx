@@ -108,11 +108,13 @@ function AuditTrail({ rows }) {
   };
   const body = rows.map((r) => {
     const ev = r.evidence?.[0];
+    const at = r.changedBy?.at || r.recheckedAt || r.checkedAt;
+    const rechecked = !r.changedBy && r.recheckedAt;
     const rule = ev ? `${crumb(ev.page, ev.section, ev.path)}${ev.version ? ` (version ${ev.version})` : ''}` : 'No clause needed';
     return {
       key: r.issueKey,
       cells: [
-        { key: Date.parse(r.changedBy?.at || r.checkedAt) || 0, content: when(r.changedBy?.at || r.checkedAt) },
+        { key: Date.parse(at) || 0, content: when(at) },
         { key: r.issueKey, content: <Link href={`/browse/${r.issueKey}`}>{`${r.issueKey} ${r.summary || ''}`}</Link> },
         { key: r.verdict, content: <Lozenge appearance={LOZENGE[r.verdict]}>{r.verdictLabel}</Lozenge> },
         { key: 'rule', content: ev?.url ? <Link href={ev.url} openNewTab>{rule}</Link> : rule },
@@ -121,6 +123,8 @@ function AuditTrail({ rows }) {
           content:
             r.changedBy ? (
               <Text>{`Policy edit: ${r.changedBy.page}${r.changedBy.version ? ` v${r.changedBy.version}` : ''} (was ${r.previousVerdictLabel})`}</Text>
+            ) : rechecked ? (
+              <Text>{`Policy edit${r.policyVersion ? ` v${r.policyVersion}` : ''}: re-checked, verdict unchanged`}</Text>
             ) : r.reviewedBy === 'autopilot' ? (
               <Text>{`Autopilot${r.seconds ? `, ${r.seconds} s after it was raised` : ''}`}</Text>
             ) : (
@@ -145,7 +149,8 @@ function PolicyChange({ change }) {
   if (!change?.at || Date.now() - Date.parse(change.at) > 7 * 24 * 3600 * 1000) return null;
   const flips = change.flips || [];
   const title = `${change.page}${change.version ? ` (version ${change.version})` : ''} was edited ${when(change.at)}`;
-  const moved = [change.released > 0 && `${usd(change.released)} no longer outside policy`, change.held > 0 && `${usd(change.held)} newly outside policy`].filter(Boolean).join(', ');
+  const stillHeld = flips.filter((f) => f.fromVerdict === 'blocked' && f.toVerdict !== 'blocked').every((f) => f.toVerdict !== 'ready');
+  const moved = [change.released > 0 && `${usd(change.released)} no longer outside policy${stillHeld ? ', still waiting for a person' : ''}`, change.held > 0 && `${usd(change.held)} newly outside policy`].filter(Boolean).join(', ');
   return (
     <SectionMessage appearance={flips.length ? 'discovery' : 'information'} title={title}>
       <Stack space="space.050">
